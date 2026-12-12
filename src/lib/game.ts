@@ -1,5 +1,104 @@
 import { Chess } from 'chess.js'
+import type { Move, Square } from 'chess.js'
 
 export function createInitialGame(): Chess {
   return new Chess()
+}
+
+export type Threat = {
+  move: Move
+  targets: Square[]
+}
+
+const PIECE_VALUES = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 100,
+} as const
+
+function legalMoves(game: Chess): Move[] {
+  return game.moves({ verbose: true })
+}
+
+function positionAfterMove(move: Move): Chess {
+  return new Chess(move.after)
+}
+
+function positionForColor(game: Chess, color: 'w' | 'b'): Chess {
+  const fen = game.fen().split(' ')
+  fen[1] = color
+  return new Chess(fen.join(' '))
+}
+
+function attackedSquaresByMovedPiece(position: Chess, move: Move): Move[] {
+  return positionForColor(position, move.color)
+    .moves({ square: move.to, verbose: true })
+    .filter((candidate) => candidate.captured !== undefined)
+}
+
+function isProtected(position: Chess, square: Square, color: 'w' | 'b') {
+  const defenderPosition = positionForColor(position, color)
+  return defenderPosition
+    .moves({ verbose: true })
+    .some(
+      (candidate) =>
+        candidate.to === square && candidate.captured !== undefined,
+    )
+}
+
+export function getChecks(game: Chess): Move[] {
+  return legalMoves(game).filter((move) => positionAfterMove(move).isCheck())
+}
+
+export function getCaptures(game: Chess): Move[] {
+  return legalMoves(game).filter((move) => move.isCapture())
+}
+
+export function getThreats(game: Chess): Threat[] {
+  const threats: Threat[] = []
+
+  for (const move of legalMoves(game)) {
+    if (move.isCapture()) continue
+
+    const position = positionAfterMove(move)
+    const attackedPieces = attackedSquaresByMovedPiece(position, move)
+      .map((attack) => ({
+        square: attack.to,
+        piece: position.get(attack.to),
+      }))
+      .filter(
+        (
+          attack,
+        ): attack is {
+          square: Square
+          piece: NonNullable<ReturnType<Chess['get']>>
+        } => attack.piece !== undefined && attack.piece.type !== 'k',
+      )
+
+    const valuableTargets = attackedPieces.filter(
+      ({ piece }) => PIECE_VALUES[piece.type] >= PIECE_VALUES.p,
+    )
+    const createsFork =
+      valuableTargets.filter(({ piece }) => PIECE_VALUES[piece.type] >= 3)
+        .length >= 2
+    const attacksHigherValue = valuableTargets.some(
+      ({ piece }) => PIECE_VALUES[move.piece] < PIECE_VALUES[piece.type],
+    )
+    const attacksUnprotected = valuableTargets.some(
+      ({ square }) =>
+        !isProtected(position, square, move.color === 'w' ? 'b' : 'w'),
+    )
+
+    if (createsFork || attacksHigherValue || attacksUnprotected) {
+      threats.push({
+        move,
+        targets: valuableTargets.map(({ square }) => square),
+      })
+    }
+  }
+
+  return threats
 }

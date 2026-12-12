@@ -8,6 +8,14 @@ declare module 'cm-chessboard' {
     white: string
     black: string
   }
+  export const MARKER_TYPE: {
+    frame: { class: string; slice: string }
+    frameDanger: { class: string; slice: string }
+    circle: { class: string; slice: string }
+    circleDangerFilled: { class: string; slice: string }
+    circleWarning: { class: string; slice: string }
+    dot: { class: string; slice: string; position: string }
+  }
   export const INPUT_EVENT_TYPE: {
     moveInputStarted: string
     validateMoveInput: string
@@ -31,6 +39,14 @@ declare module 'cm-chessboard' {
     setPosition(fen: string, animated?: boolean): Promise<void>
     setOrientation(color: string, animated?: boolean): Promise<void>
     addLegalMovesMarkers(moves: Array<{ to: string; promotion?: string }>): void
+    addMarker(
+      type: { class: string; slice: string; position?: string },
+      square: string,
+    ): void
+    removeMarkers(
+      type?: { class: string; slice: string; position?: string },
+      square?: string,
+    ): void
     showPromotionDialog(
       square: string,
       color: string,
@@ -43,6 +59,9 @@ declare module 'cm-chessboard' {
 declare module 'cm-chessboard/src/extensions/markers/Markers.js' {
   export const MARKER_TYPE: {
     frame: { class: string; slice: string }
+    frameDanger: { class: string; slice: string }
+    circleDangerFilled: { class: string; slice: string }
+    circleWarning: { class: string; slice: string }
     dot: { class: string; slice: string; position: string }
   }
   export class Markers {}

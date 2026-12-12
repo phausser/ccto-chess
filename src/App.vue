@@ -12,7 +12,9 @@ import {
   PROMOTION_DIALOG_RESULT_TYPE,
 } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { StockfishEngine } from './lib/stockfish'
+import { getCaptures, getChecks, getThreats } from './lib/game'
 import 'cm-chessboard/assets/chessboard.css'
+import 'cm-chessboard/assets/extensions/markers/markers.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from 'cm-chessboard/assets/extensions/markers/markers.svg?url'
 
@@ -29,6 +31,55 @@ const engineError = ref('')
 const isEngineThinking = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
+const activeCct = ref<'checks' | 'captures' | 'threats' | null>(null)
+
+const cctOptions = {
+  checks: {
+    label: 'Checks',
+    marker: MARKER_TYPE.frameDanger,
+  },
+  captures: {
+    label: 'Captures',
+    marker: MARKER_TYPE.circleDangerFilled,
+  },
+  threats: {
+    label: 'Threats',
+    marker: MARKER_TYPE.circleWarning,
+  },
+} as const
+
+function clearCctMarkers() {
+  board?.removeMarkers()
+}
+
+function showCct(type: keyof typeof cctOptions) {
+  if (!board) return
+
+  if (activeCct.value === type) {
+    activeCct.value = null
+    clearCctMarkers()
+    return
+  }
+
+  activeCct.value = type
+  clearCctMarkers()
+  const option = cctOptions[type]
+  const moves =
+    type === 'checks'
+      ? getChecks(game)
+      : type === 'captures'
+        ? getCaptures(game)
+        : getThreats(game).map(({ move }) => move)
+
+  for (const move of moves) {
+    board.addMarker(option.marker, move.to)
+  }
+}
+
+function clearCct() {
+  activeCct.value = null
+  clearCctMarkers()
+}
 
 function updatePosition() {
   fen.value = game.fen()
@@ -40,6 +91,7 @@ function updatePosition() {
     : game.inCheck()
       ? `${game.turn() === 'w' ? 'White' : 'Black'} is in check`
       : `${game.turn() === 'w' ? 'White' : 'Black'} to move`
+  if (activeCct.value) showCct(activeCct.value)
 }
 
 function syncMoveInput() {
@@ -167,6 +219,8 @@ function resetGame() {
   engineState.value = 'idle'
   engineError.value = ''
   game.reset()
+  activeCct.value = null
+  clearCctMarkers()
   orientation.value = humanColor.value
   updatePosition()
   void board?.setOrientation(
@@ -301,6 +355,40 @@ onBeforeUnmount(() => {
                 <option :value="2200">2200+</option>
               </select>
             </label>
+          </div>
+
+          <div class="mt-6 border-t border-slate-800 pt-5">
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="font-semibold">CCT scan</h3>
+              <button
+                v-if="activeCct"
+                class="text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline"
+                type="button"
+                @click="clearCct"
+              >
+                Clear
+              </button>
+            </div>
+            <div class="mt-3 grid grid-cols-3 gap-2">
+              <button
+                v-for="(option, type) in cctOptions"
+                :key="type"
+                class="min-h-12 rounded-xl border px-2 py-3 text-sm font-semibold transition"
+                :class="
+                  activeCct === type
+                    ? 'border-sky-400 bg-sky-400/15 text-sky-200'
+                    : 'border-slate-700 hover:bg-slate-800'
+                "
+                type="button"
+                :aria-pressed="activeCct === type"
+                @click="showCct(type)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+            <p class="mt-3 text-sm leading-6 text-slate-400">
+              Highlight candidate destination squares for the current position.
+            </p>
           </div>
 
           <p

@@ -53,13 +53,13 @@ playable local chess experience on mobile.
 
 ## Phase 3: Basic CCT Detection
 
-- [ ] `getChecks()`, `getCaptures()`
-- [ ] Basic `getThreats()` according to SPEC definition
-- [ ] Mobile-friendly controls (bottom sheet or floating buttons) for:
+- [x] `getChecks()`, `getCaptures()`
+- [x] Basic `getThreats()` according to SPEC definition
+- [x] Mobile-friendly controls (bottom sheet or floating buttons) for:
   - Show Checks
   - Show Captures
   - Show Threats
-- [ ] Highlight squares / arrows on the board
+- [x] Highlight squares / arrows on the board
 
 **Goal**: User can request CCT highlights.
 
