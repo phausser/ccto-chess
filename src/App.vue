@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Chess } from 'chess.js'
 import type { Move, Square } from 'chess.js'
 import { BORDER_TYPE, Chessboard, COLOR, INPUT_EVENT_TYPE } from 'cm-chessboard'
@@ -32,6 +32,16 @@ const isEngineThinking = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
 const activeCct = ref<'checks' | 'captures' | 'threats' | null>(null)
+type CctoMode = 'off' | 'hints' | 'training'
+const cctoMode = ref<CctoMode>('hints')
+const trainingChecklist = ref({
+  checks: false,
+  captures: false,
+  threats: false,
+})
+const trainingComplete = computed(() =>
+  Object.values(trainingChecklist.value).every(Boolean),
+)
 
 const cctOptions = {
   checks: {
@@ -53,7 +63,7 @@ function clearCctMarkers() {
 }
 
 function showCct(type: keyof typeof cctOptions) {
-  if (!board) return
+  if (!board || cctoMode.value === 'off') return
 
   if (activeCct.value === type) {
     activeCct.value = null
@@ -81,9 +91,24 @@ function clearCct() {
   clearCctMarkers()
 }
 
+function resetTrainingChecklist() {
+  trainingChecklist.value = {
+    checks: false,
+    captures: false,
+    threats: false,
+  }
+}
+
+function setCctoMode(mode: CctoMode) {
+  cctoMode.value = mode
+  clearCct()
+  resetTrainingChecklist()
+}
+
 function updatePosition() {
   fen.value = game.fen()
   moves.value = game.history({ verbose: true })
+  resetTrainingChecklist()
   status.value = game.isGameOver()
     ? game.isCheckmate()
       ? `${game.turn() === 'w' ? 'Black' : 'White'} wins by checkmate`
@@ -139,6 +164,11 @@ function handleMoveInput(event: {
   }
 
   if (event.type !== INPUT_EVENT_TYPE.validateMoveInput) return
+
+  if (cctoMode.value === 'training' && !trainingComplete.value) {
+    status.value = 'Complete the CCT scan before moving'
+    return false
+  }
 
   const move = game.move({
     from: event.squareFrom as Square,
@@ -358,6 +388,65 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="mt-6 border-t border-slate-800 pt-5">
+            <label class="grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">CCTO mode</span>
+              <select
+                :value="cctoMode"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                @change="
+                  setCctoMode(
+                    ($event.target as HTMLSelectElement).value as CctoMode,
+                  )
+                "
+              >
+                <option value="off">Off</option>
+                <option value="hints">Hints</option>
+                <option value="training">Training</option>
+              </select>
+            </label>
+          </div>
+
+          <div
+            v-if="cctoMode === 'training'"
+            class="mt-6 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-4"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="font-semibold">Before you move</h3>
+                <p class="mt-1 text-sm leading-6 text-slate-400">
+                  Scan each category, then choose your move.
+                </p>
+              </div>
+              <span
+                class="rounded-full bg-sky-400/15 px-2 py-1 text-xs font-semibold text-sky-200"
+              >
+                {{ trainingComplete ? 'Ready' : 'In progress' }}
+              </span>
+            </div>
+            <div class="mt-3 grid gap-2 text-sm">
+              <label
+                v-for="item in [
+                  { key: 'checks', label: 'Checks' },
+                  { key: 'captures', label: 'Captures' },
+                  { key: 'threats', label: 'Threats' },
+                ]"
+                :key="item.key"
+                class="flex min-h-11 items-center gap-3 rounded-xl border border-slate-800 px-3 py-2"
+              >
+                <input
+                  v-model="trainingChecklist[item.key]"
+                  class="size-4 accent-sky-400"
+                  type="checkbox"
+                />
+                <span>{{ item.label }}</span>
+              </label>
+            </div>
+          </div>
+
+          <div
+            v-if="cctoMode !== 'off'"
+            class="mt-6 border-t border-slate-800 pt-5"
+          >
             <div class="flex items-center justify-between gap-3">
               <h3 class="font-semibold">CCT scan</h3>
               <button
