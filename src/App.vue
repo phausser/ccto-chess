@@ -34,6 +34,7 @@ const status = ref('Your move')
 const engineState = ref<'idle' | 'thinking' | 'error'>('idle')
 const engineError = ref('')
 const isEngineThinking = ref(false)
+const controlsOpen = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
 const activeCct = ref<
@@ -345,7 +346,13 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <aside class="rounded-3xl border border-slate-800 bg-slate-900 p-5">
+        <aside
+          class="fixed inset-x-0 bottom-0 z-30 max-h-[85vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-5 shadow-2xl transition-transform lg:static lg:max-h-none lg:overflow-visible lg:rounded-3xl lg:shadow-none"
+          :class="
+            controlsOpen ? 'translate-y-0' : 'translate-y-[calc(100%-4.75rem)]'
+          "
+          data-testid="controls-panel"
+        >
           <div class="flex items-start justify-between gap-4">
             <div>
               <p
@@ -360,6 +367,14 @@ onBeforeUnmount(() => {
             >
               {{ orientation === 'w' ? 'White' : 'Black' }} side
             </span>
+            <button
+              class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold lg:hidden"
+              type="button"
+              :aria-expanded="controlsOpen"
+              @click="controlsOpen = !controlsOpen"
+            >
+              {{ controlsOpen ? 'Close' : 'Open' }}
+            </button>
           </div>
 
           <div class="mt-5 grid grid-cols-2 gap-3">
