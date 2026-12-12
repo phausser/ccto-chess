@@ -55,3 +55,13 @@ declare module 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js
   }
   export class PromotionDialog {}
 }
+
+declare module '*.js?url' {
+  const url: string
+  export default url
+}
+
+declare module '*.wasm?url' {
+  const url: string
+  export default url
+}

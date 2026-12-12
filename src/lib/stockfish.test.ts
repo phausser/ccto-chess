@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { StockfishEngine } from './stockfish'
+
+class FakeWorker {
+  onmessage: ((event: MessageEvent<string>) => void) | null = null
+  onerror: (() => void) | null = null
+  readonly postMessage = vi.fn((command: string) => {
+    queueMicrotask(() => {
+      const response =
+        command === 'uci'
+          ? 'uciok'
+          : command === 'isready'
+            ? 'readyok'
+            : command.startsWith('go ')
+              ? 'bestmove e2e4'
+              : null
+      if (response) {
+        this.onmessage?.({ data: response } as MessageEvent<string>)
+      }
+    })
+  })
+  readonly terminate = vi.fn()
+}
+
+describe('StockfishEngine', () => {
+  it('initializes the engine and returns a best move', async () => {
+    const worker = new FakeWorker()
+    const engine = new StockfishEngine({
+      workerFactory: () => worker as unknown as Worker,
+    })
+
+    await expect(
+      engine.getBestMove(
+        'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        1400,
+        100,
+      ),
+    ).resolves.toBe('e2e4')
+
+    expect(worker.postMessage).toHaveBeenCalledWith(
+      'setoption name UCI_Elo value 1400',
+    )
+    expect(worker.postMessage).toHaveBeenCalledWith(
+      'position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    )
+    expect(worker.postMessage).toHaveBeenCalledWith('go movetime 100')
+  })
+
+  it('terminates the worker when stopped', async () => {
+    const worker = new FakeWorker()
+    const engine = new StockfishEngine({
+      workerFactory: () => worker as unknown as Worker,
+    })
+
+    await engine.start()
+    engine.stop()
+
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+})

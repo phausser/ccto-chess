@@ -11,6 +11,7 @@ import {
   PromotionDialog,
   PROMOTION_DIALOG_RESULT_TYPE,
 } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
+import { StockfishEngine } from './lib/stockfish'
 import 'cm-chessboard/assets/chessboard.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from 'cm-chessboard/assets/extensions/markers/markers.svg?url'
@@ -19,8 +20,14 @@ const boardElement = ref<HTMLElement | null>(null)
 const game = new Chess()
 const fen = ref(game.fen())
 const orientation = ref<'w' | 'b'>('w')
+const humanColor = ref<'w' | 'b'>('w')
+const elo = ref(1400)
 const moves = ref<Move[]>([])
 const status = ref('Your move')
+const engineState = ref<'idle' | 'thinking' | 'error'>('idle')
+const engineError = ref('')
+const isEngineThinking = ref(false)
+const engine = new StockfishEngine()
 let board: Chessboard | null = null
 
 function updatePosition() {
@@ -35,6 +42,30 @@ function updatePosition() {
       : `${game.turn() === 'w' ? 'White' : 'Black'} to move`
 }
 
+function syncMoveInput() {
+  board?.disableMoveInput()
+  if (
+    !game.isGameOver() &&
+    game.turn() === humanColor.value &&
+    !isEngineThinking.value
+  ) {
+    board?.enableMoveInput(
+      handleMoveInput,
+      humanColor.value === 'w' ? COLOR.white : COLOR.black,
+    )
+  }
+}
+
+function finishHumanMove() {
+  updatePosition()
+  void board?.setPosition(game.fen(), true)
+  syncMoveInput()
+
+  if (!game.isGameOver() && game.turn() !== humanColor.value) {
+    void requestEngineMove()
+  }
+}
+
 function handleMoveInput(event: {
   type: string
   squareFrom?: string
@@ -46,6 +77,7 @@ function handleMoveInput(event: {
   if (event.type === INPUT_EVENT_TYPE.movingOverSquare) return
 
   if (event.type === INPUT_EVENT_TYPE.moveInputStarted) {
+    if (game.turn() !== humanColor.value || isEngineThinking.value) return false
     const legalMoves = game.moves({
       square: event.squareFrom as Square,
       verbose: true,
@@ -62,8 +94,7 @@ function handleMoveInput(event: {
   })
 
   if (move) {
-    updatePosition()
-    void event.chessboard.setPosition(game.fen(), true)
+    finishHumanMove()
     return true
   }
 
@@ -81,26 +112,70 @@ function handleMoveInput(event: {
     game.turn() === 'w' ? COLOR.white : COLOR.black,
     (result: { type: string; piece?: string }) => {
       if (result.type !== PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) return
+      if (!result.piece) return
       game.move({
         from: event.squareFrom as Square,
         to: event.squareTo as Square,
-        promotion: result.piece?.charAt(1),
+        promotion: result.piece.charAt(1),
       })
-      updatePosition()
-      void event.chessboard.setPosition(game.fen(), true)
+      finishHumanMove()
     },
   )
   return true
 }
 
+async function requestEngineMove() {
+  if (
+    game.isGameOver() ||
+    game.turn() === humanColor.value ||
+    isEngineThinking.value
+  ) {
+    return
+  }
+
+  isEngineThinking.value = true
+  engineState.value = 'thinking'
+  engineError.value = ''
+  status.value = 'Engine is thinking…'
+  syncMoveInput()
+
+  try {
+    const bestMove = await engine.getBestMove(game.fen(), elo.value)
+    if (game.turn() === humanColor.value) return
+
+    const from = bestMove.slice(0, 2) as Square
+    const to = bestMove.slice(2, 4) as Square
+    const promotion = bestMove.slice(4, 5) || undefined
+    game.move({ from, to, promotion })
+    updatePosition()
+    await board?.setPosition(game.fen(), true)
+    engineState.value = 'idle'
+  } catch (error) {
+    engineState.value = 'error'
+    engineError.value = error instanceof Error ? error.message : 'Engine error'
+    status.value = 'Engine unavailable'
+  } finally {
+    if (engineState.value === 'thinking') engineState.value = 'idle'
+    isEngineThinking.value = false
+    syncMoveInput()
+  }
+}
+
 function resetGame() {
+  engine.stop()
+  isEngineThinking.value = false
+  engineState.value = 'idle'
+  engineError.value = ''
   game.reset()
-  orientation.value = 'w'
+  orientation.value = humanColor.value
   updatePosition()
-  board?.disableMoveInput()
-  void board?.setOrientation(COLOR.white, true)
+  void board?.setOrientation(
+    humanColor.value === 'w' ? COLOR.white : COLOR.black,
+    true,
+  )
   void board?.setPosition(game.fen(), true)
-  board?.enableMoveInput(handleMoveInput, COLOR.white)
+  syncMoveInput()
+  if (humanColor.value === 'b') void requestEngineMove()
 }
 
 function flipBoard() {
@@ -131,10 +206,12 @@ onMounted(() => {
       { class: PromotionDialog, props: { language: 'en' } },
     ],
   })
-  board.enableMoveInput(handleMoveInput, COLOR.white)
+  updatePosition()
+  syncMoveInput()
 })
 
 onBeforeUnmount(() => {
+  engine.stop()
   board?.destroy()
   board = null
 })
@@ -195,6 +272,43 @@ onBeforeUnmount(() => {
               Flip board
             </button>
           </div>
+
+          <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">
+            <label class="grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">Play as</span>
+              <select
+                v-model="humanColor"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                :disabled="isEngineThinking"
+                @change="resetGame"
+              >
+                <option value="w">White</option>
+                <option value="b">Black</option>
+              </select>
+            </label>
+            <label class="grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">Engine Elo: {{ elo }}</span>
+              <select
+                v-model.number="elo"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                :disabled="isEngineThinking"
+              >
+                <option :value="1200">1200</option>
+                <option :value="1400">1400</option>
+                <option :value="1600">1600</option>
+                <option :value="1800">1800</option>
+                <option :value="2000">2000</option>
+                <option :value="2200">2200+</option>
+              </select>
+            </label>
+          </div>
+
+          <p
+            v-if="engineError"
+            class="mt-4 rounded-xl border border-red-900 bg-red-950/50 p-3 text-sm text-red-200"
+          >
+            {{ engineError }}
+          </p>
 
           <div class="mt-6 border-t border-slate-800 pt-5">
             <h3 class="font-semibold">Moves</h3>

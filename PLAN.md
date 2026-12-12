@@ -43,11 +43,11 @@ playable local chess experience on mobile.
 
 ## Phase 2: Stockfish Integration
 
-- [ ] Load Stockfish WASM (preferably in a Web Worker)
-- [ ] UCI communication
-- [ ] Elo limiting (`UCI_LimitStrength` + `UCI_Elo`)
-- [ ] Engine plays on its turn
-- [ ] Elo selector UI (presets + optional slider), placed in bottom sheet on mobile
+- [x] Load Stockfish WASM (preferably in a Web Worker)
+- [x] UCI communication
+- [x] Elo limiting (`UCI_LimitStrength` + `UCI_Elo`)
+- [x] Engine plays on its turn
+- [x] Elo selector UI with presets (responsive bottom-sheet placement follows in Phase 6)
 
 **Goal**: Play against strength-adjustable Stockfish.
 
