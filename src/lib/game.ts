@@ -8,7 +8,10 @@ export function createInitialGame(): Chess {
 export type Threat = {
   move: Move
   targets: Square[]
+  reasons: ThreatReason[]
 }
+
+export type ThreatReason = 'unprotected-piece' | 'higher-value-piece' | 'fork'
 
 const PIECE_VALUES = {
   p: 1,
@@ -40,7 +43,16 @@ function attackedSquaresByMovedPiece(position: Chess, move: Move): Move[] {
 }
 
 function isProtected(position: Chess, square: Square, color: 'w' | 'b') {
-  const defenderPosition = positionForColor(position, color)
+  const attackablePosition = new Chess(position.fen())
+  attackablePosition.remove(square)
+  attackablePosition.put(
+    {
+      type: 'p',
+      color: color === 'w' ? 'b' : 'w',
+    },
+    square,
+  )
+  const defenderPosition = positionForColor(attackablePosition, color)
   return defenderPosition
     .moves({ verbose: true })
     .some(
@@ -81,9 +93,10 @@ export function getThreats(game: Chess): Threat[] {
     const valuableTargets = attackedPieces.filter(
       ({ piece }) => PIECE_VALUES[piece.type] >= PIECE_VALUES.p,
     )
-    const createsFork =
-      valuableTargets.filter(({ piece }) => PIECE_VALUES[piece.type] >= 3)
-        .length >= 2
+    const forkTargets = valuableTargets.filter(
+      ({ piece }) => PIECE_VALUES[piece.type] >= 3,
+    )
+    const createsFork = forkTargets.length >= 2
     const attacksHigherValue = valuableTargets.some(
       ({ piece }) => PIECE_VALUES[move.piece] < PIECE_VALUES[piece.type],
     )
@@ -92,10 +105,16 @@ export function getThreats(game: Chess): Threat[] {
         !isProtected(position, square, move.color === 'w' ? 'b' : 'w'),
     )
 
-    if (createsFork || attacksHigherValue || attacksUnprotected) {
+    const reasons: ThreatReason[] = []
+    if (attacksUnprotected) reasons.push('unprotected-piece')
+    if (attacksHigherValue) reasons.push('higher-value-piece')
+    if (createsFork) reasons.push('fork')
+
+    if (reasons.length > 0) {
       threats.push({
         move,
         targets: valuableTargets.map(({ square }) => square),
+        reasons,
       })
     }
   }

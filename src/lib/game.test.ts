@@ -29,7 +29,49 @@ describe('createInitialGame', () => {
     it('finds a quiet move that attacks an undefended piece', () => {
       const game = new Chess('6k1/8/8/8/8/8/3n4/R3K3 w - - 0 1')
 
-      expect(getThreats(game).map(({ move }) => move.san)).toContain('Ra2')
+      expect(getThreats(game)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            move: expect.objectContaining({ san: 'Ra2' }),
+            reasons: expect.arrayContaining(['unprotected-piece']),
+          }),
+        ]),
+      )
+    })
+
+    it('finds a quiet lower-value attack against a higher-value piece', () => {
+      const game = new Chess('6k1/3r4/8/4P3/8/8/8/4K3 w - - 0 1')
+
+      expect(getThreats(game)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            move: expect.objectContaining({ san: 'e6' }),
+            reasons: expect.arrayContaining(['higher-value-piece']),
+          }),
+        ]),
+      )
+    })
+
+    it('finds a fork that attacks two valuable pieces', () => {
+      const game = new Chess('6k1/1r1q4/8/8/8/1N6/8/4K3 w - - 0 1')
+
+      expect(getThreats(game)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            move: expect.objectContaining({ san: 'Nc5' }),
+            targets: expect.arrayContaining(['b7', 'd7']),
+            reasons: expect.arrayContaining(['fork']),
+          }),
+        ]),
+      )
+    })
+
+    it('does not treat a protected piece as an undefended threat', () => {
+      const game = new Chess('6k1/8/8/8/8/2p5/3n4/R3K3 w - - 0 1')
+
+      expect(getThreats(game).some(({ move }) => move.san === 'Ra2')).toBe(
+        false,
+      )
     })
 
     it('does not classify ordinary quiet development as a threat', () => {

@@ -66,11 +66,11 @@ playable local chess experience on mobile.
 ## Phase 4: Improved Threat Detection
 
 - [ ] Implement full threat rules from SPEC:
-  - Unprotected pieces
-  - Lower-value attacks higher-value
-  - Forks / double attacks
+  - [x] Unprotected pieces
+  - [x] Lower-value attacks higher-value
+  - [x] Forks / double attacks
 - [ ] Optional simple 1-ply lookahead for strong threats
-- [ ] Visual distinction if useful
+- [x] Visual distinction if useful
 
 **Goal**: Threats feel tactically relevant.
 
