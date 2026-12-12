@@ -11,7 +11,12 @@ export type Threat = {
   reasons: ThreatReason[]
 }
 
-export type ThreatReason = 'unprotected-piece' | 'higher-value-piece' | 'fork'
+export type ThreatReason =
+  'unprotected-piece' | 'higher-value-piece' | 'fork' | 'next-move-threat'
+
+export type ThreatOptions = {
+  includeLookahead?: boolean
+}
 
 const PIECE_VALUES = {
   p: 1,
@@ -33,6 +38,7 @@ function positionAfterMove(move: Move): Chess {
 function positionForColor(game: Chess, color: 'w' | 'b'): Chess {
   const fen = game.fen().split(' ')
   fen[1] = color
+  fen[3] = '-'
   return new Chess(fen.join(' '))
 }
 
@@ -47,7 +53,7 @@ function isProtected(position: Chess, square: Square, color: 'w' | 'b') {
   attackablePosition.remove(square)
   attackablePosition.put(
     {
-      type: 'p',
+      type: 'n',
       color: color === 'w' ? 'b' : 'w',
     },
     square,
@@ -69,13 +75,14 @@ export function getCaptures(game: Chess): Move[] {
   return legalMoves(game).filter((move) => move.isCapture())
 }
 
-export function getThreats(game: Chess): Threat[] {
+function getDirectThreats(game: Chess): Threat[] {
   const threats: Threat[] = []
 
   for (const move of legalMoves(game)) {
     if (move.isCapture()) continue
 
     const position = positionAfterMove(move)
+    if (position.isCheck()) continue
     const attackedPieces = attackedSquaresByMovedPiece(position, move)
       .map((attack) => ({
         square: attack.to,
@@ -120,4 +127,60 @@ export function getThreats(game: Chess): Threat[] {
   }
 
   return threats
+}
+
+function commonTargets(threatsByReply: Threat[][]): Square[] {
+  if (threatsByReply.length === 0) return []
+
+  const [firstReplyThreats, ...remainingReplies] = threatsByReply
+  const targets = new Set(firstReplyThreats.flatMap((threat) => threat.targets))
+
+  for (const replyThreats of remainingReplies) {
+    const replyTargets = new Set(
+      replyThreats.flatMap((threat) => threat.targets),
+    )
+    for (const target of targets) {
+      if (!replyTargets.has(target)) targets.delete(target)
+    }
+  }
+
+  return [...targets]
+}
+
+function getLookaheadThreats(game: Chess, directThreats: Threat[]): Threat[] {
+  const directMoves = new Set(
+    directThreats.map(({ move }) => `${move.from}-${move.to}`),
+  )
+  const threats: Threat[] = []
+
+  for (const move of legalMoves(game)) {
+    if (move.isCapture() || directMoves.has(`${move.from}-${move.to}`)) continue
+
+    const position = positionAfterMove(move)
+    if (position.isCheck() || position.isGameOver()) continue
+
+    const replies = legalMoves(position)
+    if (replies.length === 0) continue
+
+    const threatsAfterReplies = replies.map((reply) =>
+      getDirectThreats(positionAfterMove(reply)),
+    )
+    const targets = commonTargets(threatsAfterReplies)
+    if (targets.length === 0) continue
+
+    threats.push({
+      move,
+      targets,
+      reasons: ['next-move-threat'],
+    })
+  }
+
+  return threats
+}
+
+export function getThreats(game: Chess, options: ThreatOptions = {}): Threat[] {
+  const directThreats = getDirectThreats(game)
+  if (!options.includeLookahead) return directThreats
+
+  return [...directThreats, ...getLookaheadThreats(game, directThreats)]
 }

@@ -79,5 +79,27 @@ describe('createInitialGame', () => {
 
       expect(getThreats(game)).toHaveLength(0)
     })
+
+    it('can find a forced next-move threat with lookahead enabled', () => {
+      const game = new Chess('7k/8/8/3p4/3N4/8/4P3/4K3 w - - 0 1')
+
+      expect(getThreats(game, { includeLookahead: true })).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            move: expect.objectContaining({ san: 'e3' }),
+            reasons: expect.arrayContaining(['next-move-threat']),
+            targets: expect.arrayContaining(['d5']),
+          }),
+        ]),
+      )
+    })
+
+    it('does not classify a checking move as a threat', () => {
+      const game = new Chess('6k1/8/8/8/8/8/4R3/4K3 w - - 0 1')
+
+      expect(getThreats(game).some(({ move }) => move.san === 'Re8+')).toBe(
+        false,
+      )
+    })
   })
 })

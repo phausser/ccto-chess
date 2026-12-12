@@ -69,7 +69,7 @@ playable local chess experience on mobile.
   - [x] Unprotected pieces
   - [x] Lower-value attacks higher-value
   - [x] Forks / double attacks
-- [ ] Optional simple 1-ply lookahead for strong threats
+- [x] Optional simple 1-ply lookahead for strong threats
 - [x] Visual distinction if useful
 
 **Goal**: Threats feel tactically relevant.
