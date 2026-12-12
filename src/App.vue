@@ -361,9 +361,6 @@ onBeforeUnmount(() => {
         <h1 class="text-3xl font-bold tracking-tight sm:text-5xl">
           Train your chess thinking
         </h1>
-        <p class="mt-3 text-base leading-7 text-slate-300">
-          Scan Checks, Captures, Threats, and Optimize before you move.
-        </p>
       </header>
 
       <div class="grid gap-6 lg:grid-cols-[minmax(0,42rem)_18rem]">
@@ -376,7 +373,7 @@ onBeforeUnmount(() => {
         </div>
 
         <aside
-          class="fixed inset-x-0 bottom-0 z-30 max-h-[85vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-5 shadow-2xl transition-transform lg:static lg:max-h-none lg:overflow-visible lg:rounded-3xl lg:shadow-none"
+          class="fixed inset-x-0 bottom-0 z-30 max-h-[92vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl transition-transform sm:p-5 lg:static lg:max-h-none lg:overflow-visible lg:rounded-3xl lg:shadow-none"
           :class="
             controlsOpen ? 'translate-y-0' : 'translate-y-[calc(100%-4.75rem)]'
           "
@@ -384,11 +381,6 @@ onBeforeUnmount(() => {
         >
           <div class="flex items-start justify-between gap-4">
             <div>
-              <p
-                class="text-sm font-semibold uppercase tracking-wider text-sky-400"
-              >
-                Local game
-              </p>
               <h2 class="mt-1 text-xl font-semibold">{{ status }}</h2>
             </div>
             <span
@@ -445,13 +437,47 @@ onBeforeUnmount(() => {
           </div>
           <button
             v-if="!gameOver"
-            class="mt-3 min-h-11 w-full rounded-xl border border-red-900 px-4 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60"
+            class="mt-3 min-h-10 w-full rounded-xl border border-red-900 px-4 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60"
             type="button"
             :disabled="isEngineThinking"
             @click="resignGame"
           >
             Resign
           </button>
+
+          <div
+            v-if="cctoMode !== 'off'"
+            class="mt-5 border-t border-slate-800 pt-4"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="font-semibold">CCTO scan</h3>
+              <button
+                v-if="activeCct"
+                class="text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline"
+                type="button"
+                @click="clearCct"
+              >
+                Clear
+              </button>
+            </div>
+            <div class="mt-2 grid grid-cols-4 gap-2">
+              <button
+                v-for="(option, type) in cctOptions"
+                :key="type"
+                class="min-h-11 rounded-xl border px-1 py-2 text-xs font-semibold transition sm:px-2 sm:text-sm"
+                :class="
+                  activeCct === type
+                    ? 'border-sky-400 bg-sky-400/15 text-sky-200'
+                    : 'border-slate-700 hover:bg-slate-800'
+                "
+                type="button"
+                :aria-pressed="activeCct === type"
+                @click="showCct(type)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
 
           <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">
             <label class="grid gap-2 text-sm text-slate-300">
@@ -540,43 +566,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div
-            v-if="cctoMode !== 'off'"
-            class="mt-6 border-t border-slate-800 pt-5"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <h3 class="font-semibold">CCT scan</h3>
-              <button
-                v-if="activeCct"
-                class="text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline"
-                type="button"
-                @click="clearCct"
-              >
-                Clear
-              </button>
-            </div>
-            <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <button
-                v-for="(option, type) in cctOptions"
-                :key="type"
-                class="min-h-12 rounded-xl border px-2 py-3 text-sm font-semibold transition"
-                :class="
-                  activeCct === type
-                    ? 'border-sky-400 bg-sky-400/15 text-sky-200'
-                    : 'border-slate-700 hover:bg-slate-800'
-                "
-                type="button"
-                :aria-pressed="activeCct === type"
-                @click="showCct(type)"
-              >
-                {{ option.label }}
-              </button>
-            </div>
-            <p class="mt-3 text-sm leading-6 text-slate-400">
-              Highlight candidate destination squares for the current position.
-            </p>
-          </div>
-
           <p
             v-if="engineError"
             class="mt-4 rounded-xl border border-red-900 bg-red-950/50 p-3 text-sm text-red-200"
@@ -605,10 +594,6 @@ onBeforeUnmount(() => {
             </ol>
           </div>
 
-          <p class="mt-6 text-sm leading-6 text-slate-400">
-            Select a piece to see legal moves, then tap a destination. Promotion
-            uses a touch-friendly dialog.
-          </p>
         </aside>
       </div>
     </section>

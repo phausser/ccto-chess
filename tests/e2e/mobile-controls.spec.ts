@@ -12,6 +12,10 @@ test('opens the mobile controls bottom sheet', async ({ page }) => {
 
   await expect(panel.getByRole('button', { name: 'Close' })).toBeVisible()
   await expect(panel.getByLabel('CCTO mode')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Checks' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Captures' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Threats' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Optimize' })).toBeVisible()
 })
 
 test('shows a result and new-game action after resignation', async ({
