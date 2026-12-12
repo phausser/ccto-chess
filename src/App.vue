@@ -152,6 +152,9 @@ function handleMoveInput(event: {
   chessboard: Chessboard
 }) {
   if (event.type === INPUT_EVENT_TYPE.movingOverSquare) return
+  if (event.type !== INPUT_EVENT_TYPE.moveInputFinished) {
+    event.chessboard.removeLegalMovesMarkers()
+  }
 
   if (event.type === INPUT_EVENT_TYPE.moveInputStarted) {
     if (game.turn() !== humanColor.value || isEngineThinking.value) return false
@@ -320,7 +323,11 @@ onBeforeUnmount(() => {
 
       <div class="grid gap-6 lg:grid-cols-[minmax(0,42rem)_18rem]">
         <div class="rounded-3xl bg-slate-800 p-3 shadow-2xl sm:p-5">
-          <div ref="boardElement" class="chessboard w-full" />
+          <div
+            ref="boardElement"
+            class="chessboard w-full"
+            data-testid="chessboard"
+          />
         </div>
 
         <aside class="rounded-3xl border border-slate-800 bg-slate-900 p-5">

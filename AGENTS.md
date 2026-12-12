@@ -67,6 +67,8 @@ positions.
 - Keep engine communication isolated from the UI and run it in a Web Worker
   when Stockfish is integrated.
 - Prefer focused, testable helpers for chess and threat-detection logic.
+- Add an automated test immediately for every new GUI feature and GUI bug fix
+  so the changed behavior is directly verified.
 - Add focused tests for new chess behavior and edge cases.
 - Do not add a backend, online multiplayer, accounts, or other v1
   out-of-scope functionality without updating `SPEC.md`.

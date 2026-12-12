@@ -39,6 +39,7 @@ declare module 'cm-chessboard' {
     setPosition(fen: string, animated?: boolean): Promise<void>
     setOrientation(color: string, animated?: boolean): Promise<void>
     addLegalMovesMarkers(moves: Array<{ to: string; promotion?: string }>): void
+    removeLegalMovesMarkers(): void
     addMarker(
       type: { class: string; slice: string; position?: string },
       square: string,
