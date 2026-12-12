@@ -8,21 +8,23 @@ with an interactive CCTO assistant for:
 - **Threats**
 - **Optimize**
 
-The project now includes a playable local chessboard backed by chess.js.
+The app runs fully client-side and currently includes Stockfish, CCTO
+candidate detection, training mode, and a mobile bottom-sheet interface.
 
 ## Screenshot
 
-![CCTO Chess Trainer concept preview](docs/screenshot.svg)
+![CCTO Chess Trainer on a mobile viewport](docs/screenshot.png)
 
 ## Usage
 
-The planned application lets you:
+The application lets you:
 
 1. Start a game as White or Black.
-2. Choose the opponent strength.
-3. Play on a touch-friendly chessboard.
-4. Request CCTO hints or use the training mode.
-5. Review the result when the game ends.
+2. Choose the opponent strength from 1200 to 2200+ Elo.
+3. Play on a touch-friendly chessboard against Stockfish.
+4. Request Checks, Captures, Threats, or Optimize candidates.
+5. Use Hints or Training mode to practice the CCTO scan.
+6. Resign or start a new game after checkmate, a draw, or resignation.
 
 ## Development
 
@@ -52,12 +54,18 @@ Run the validation commands:
 npm run lint
 npm run format:check
 npm run type-check
-npm run test
+npm run test:run
+npm run test:e2e
 ```
 
-The current board supports legal move validation, move highlighting, promotion,
-board flipping, and a compact move list. Stockfish and CCTO analysis are
-planned for the following phases.
+The chess position is kept as FEN state in the Vue app. Engine communication
+is isolated in a Stockfish worker, while chess and CCTO rules are covered by
+focused unit tests and the mobile UI is covered by Playwright tests.
+
+Threat candidates are quiet legal moves that attack an unprotected piece,
+attack a higher-value piece with a lower-value piece, or create a fork.
+Optimize candidates improve a non-pawn piece's mobility or move an attacked
+piece to safety.
 
 ## License
 

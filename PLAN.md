@@ -65,7 +65,7 @@ playable local chess experience on mobile.
 
 ## Phase 4: Improved Threat Detection
 
-- [ ] Implement full threat rules from SPEC:
+- [x] Implement full threat rules from SPEC:
   - [x] Unprotected pieces
   - [x] Lower-value attacks higher-value
   - [x] Forks / double attacks
@@ -85,12 +85,12 @@ playable local chess experience on mobile.
 
 ## Phase 6: Mobile-First Polish
 
-- [ ] Bottom sheet for controls and settings
-- [ ] Large touch targets
-- [ ] Responsive layout (board full width on phone, side panel on desktop)
+- [x] Bottom sheet for controls and settings
+- [x] Large touch targets
+- [x] Responsive layout (board full width on phone, side panel on desktop)
 - [ ] Evaluation bar (optional, compact)
-- [ ] Game end handling
-- [ ] New Game flow optimized for mobile
+- [x] Game end handling
+- [x] New Game flow optimized for mobile
 - [ ] Performance check on mid-range phones
 
 ## Phase 7: Optional Enhancements

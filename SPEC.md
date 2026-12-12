@@ -8,7 +8,8 @@ A mobile-first web-based chess application that allows the user to play against 
 
 - Play chess against Stockfish with adjustable Elo (approx. 1320–3190).
 - Interactive chessboard with legal move highlighting.
-- CCTO helper that can highlight or list Checks, Captures, and Threats.
+- CCTO helper that can highlight or list Checks, Captures, Threats, and
+  Optimize candidates.
 - **Mobile-first** UI (excellent on phone, still good on tablet/desktop).
 - Optional light game review after the game.
 
@@ -49,7 +50,7 @@ Three modes (user-selectable):
 | Mode         | Behavior                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------- |
 | **Off**      | No help                                                                                     |
-| **Hints**    | Buttons or bottom sheet: “Checks”, “Captures”, “Threats” – highlights relevant moves/pieces |
+| **Hints**    | Buttons or bottom sheet: “Checks”, “Captures”, “Threats”, “Optimize” – highlights relevant moves/pieces |
 | **Training** | Light guidance before the user moves (checklist or forced glance at CCT)                    |
 
 #### Threat Definition
@@ -84,7 +85,8 @@ that piece's legal mobility or moves an attacked piece to a safer square.
 2. (Optional) CCTO hint or training step.
 3. Engine calculates and plays.
 4. Repeat until game ends.
-5. After game: result + optional quick review.
+5. User can resign, or the game ends by checkmate or draw.
+6. After game: result and a new-game action are shown.
 
 ### 6. UI Layout (Mobile-First)
 
