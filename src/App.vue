@@ -393,7 +393,9 @@ onBeforeUnmount(() => {
             data-testid="game-result"
             role="status"
           >
-            <p class="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+            <p
+              class="text-sm font-semibold uppercase tracking-wider text-emerald-300"
+            >
               Game finished
             </p>
             <p class="mt-1 text-lg font-semibold text-emerald-100">
@@ -582,7 +584,6 @@ onBeforeUnmount(() => {
               </li>
             </ol>
           </div>
-
         </aside>
       </div>
     </section>

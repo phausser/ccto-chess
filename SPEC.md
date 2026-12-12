@@ -47,11 +47,11 @@ Chess players (approx. 800–2000 Elo) who want to train the CCTO thinking habit
 
 Three modes (user-selectable):
 
-| Mode         | Behavior                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| **Off**      | No help                                                                                     |
+| Mode         | Behavior                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| **Off**      | No help                                                                                                 |
 | **Hints**    | Buttons or bottom sheet: “Checks”, “Captures”, “Threats”, “Optimize” – highlights relevant moves/pieces |
-| **Training** | Light guidance before the user moves (checklist or forced glance at CCT)                    |
+| **Training** | Light guidance before the user moves (checklist or forced glance at CCT)                                |
 
 #### Threat Definition
 
