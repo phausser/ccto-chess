@@ -1,0 +1,105 @@
+# Chess CCTO Trainer – Specification
+
+## Overview
+A mobile-first web-based chess application that allows the user to play against a strength-adjustable Stockfish engine while providing an interactive CCTO (Checks, Captures, Threats, Optimize) assistant. The app helps the user systematically practice the CCTO thinking process during real games against a computer.
+
+## Goals
+- Play chess against Stockfish with adjustable Elo (approx. 1320–3190).
+- Interactive chessboard with legal move highlighting.
+- CCTO helper that can highlight or list Checks, Captures, and Threats.
+- **Mobile-first** UI (excellent on phone, still good on tablet/desktop).
+- Optional light game review after the game.
+
+## Target Users
+Chess players (approx. 800–2000 Elo) who want to train the CCTO thinking habit, primarily on mobile.
+
+## Tech Stack
+- **Frontend**: Vue 3 + TypeScript + Composition API
+- **Chess logic**: chess.js
+- **Board**: vue3-chessboard or cm-chessboard (or custom with chess.js)
+- **Engine**: Stockfish (WASM)
+- **Styling**: Tailwind CSS (mobile-first)
+- **Build**: Vite
+- **State management**: Pinia (recommended) or simple composables
+
+## Functional Requirements
+
+### 1. Game Setup
+- Start a new game (White or Black).
+- Choose opponent Elo (slider or presets: 1200, 1400, 1600, 1800, 2000, 2200+).
+- Simple or no clock in v1.
+
+### 2. Chessboard
+- Touch-friendly (large enough pieces, easy drag or tap-to-move).
+- Highlight legal moves.
+- Show last move.
+- Promotion dialog (mobile-friendly).
+- Flip board button.
+
+### 3. CCTO Assistant
+Three modes (user-selectable):
+
+| Mode | Behavior |
+|------|----------|
+| **Off** | No help |
+| **Hints** | Buttons or bottom sheet: “Checks”, “Captures”, “Threats” – highlights relevant moves/pieces |
+| **Training** | Light guidance before the user moves (checklist or forced glance at CCT) |
+
+#### Threat Definition
+
+A **Threat** is a quiet move (not a check and not a capture) that meets at least one of the following:
+
+1. Attacks an **unprotected** enemy piece.
+2. Attacks a **higher-value** piece with a lower-value piece (e.g. pawn attacks knight/bishop).
+3. Creates a **double attack / fork** (the moved piece attacks two or more valuable targets).
+4. (Optional, advanced) Sets up a strong forced threat on the next move (simple 1-ply lookahead).
+
+Threats should feel tactically meaningful, not just “any quiet developing move”.
+
+In **Training** mode, the user can request a complete view of all available
+CCTO candidate moves for the current position. Checks, captures, threats, and
+optimization candidates should be distinguishable on the board and in the
+controls, so the user can inspect the full CCTO scan before choosing a move.
+
+### 4. Engine Integration
+- Stockfish with `UCI_LimitStrength` + `UCI_Elo`.
+- Engine thinks on its turn (depth or short movetime).
+- Optional small evaluation display.
+
+### 5. Game Flow
+1. User makes a move.
+2. (Optional) CCTO hint or training step.
+3. Engine calculates and plays.
+4. Repeat until game ends.
+5. After game: result + optional quick review.
+
+### 6. UI Layout (Mobile-First)
+- **Primary**: Full-screen board on mobile.
+- Bottom sheet or collapsible panel for:
+  - CCTO buttons / mode
+  - Elo selector
+  - Move list (compact)
+  - New Game / Flip / Resign
+- On larger screens: board + side panel.
+- Large touch targets.
+- Minimal chrome while playing.
+
+## Non-Functional Requirements
+- **Mobile-first** and fully usable with one hand where possible.
+- Fast move validation and highlighting.
+- Engine strength roughly matches selected Elo.
+- Fully client-side (no backend).
+- Works well offline after first load.
+
+## Out of Scope (v1)
+- Online multiplayer
+- Opening books
+- Deep post-game analysis with many arrows
+- Native mobile apps
+- User accounts
+
+## Success Criteria
+- Smooth play against adjustable-strength Stockfish on a phone.
+- User can request highlighting of Checks, Captures, and Threats.
+- Threats are useful (not random quiet moves).
+- UI feels native and comfortable on mobile.

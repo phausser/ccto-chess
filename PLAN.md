@@ -1,0 +1,114 @@
+# Chess CCTO Trainer – Implementation Plan (Vue + Mobile-First)
+
+## Phase 0: Project Setup
+- [ ] Create Vite + Vue 3 + TypeScript project
+- [ ] Install dependencies:
+  - `chess.js`
+  - Board library (e.g. `vue3-chessboard` or `cm-chessboard`)
+  - Stockfish WASM solution
+  - `pinia`
+  - Tailwind CSS
+- [ ] Configure Tailwind with mobile-first mindset
+- [ ] Configure semantic Git commit messages using the Conventional Commits format
+- [ ] Configure the project linter and formatter
+- [ ] Add a focused test setup and initial test command
+- [ ] Add GitHub Actions CI for linting, type-checking, tests, and build
+- [ ] Add Dependabot configuration for dependency and GitHub Actions updates
+- [ ] Add automatic GitHub Pages deployment through GitHub Actions
+- [ ] Add a README with screenshot, short description, usage, build
+  instructions, and MIT license information
+- [ ] Basic folder structure:
+  ```
+  src/
+    components/
+    composables/
+    stores/
+    lib/
+    types/
+    App.vue
+  ```
+
+## Phase 1: Core Chessboard + chess.js
+- [ ] Integrate chessboard (touch-friendly)
+- [ ] Move making (tap or drag)
+- [ ] Legal move highlighting
+- [ ] Promotion handling (mobile dialog)
+- [ ] Board flip
+- [ ] Compact move list
+
+**Goal**: A maintainable, continuously validated project foundation and a
+playable local chess experience on mobile.
+
+## Phase 2: Stockfish Integration
+- [ ] Load Stockfish WASM (preferably in a Web Worker)
+- [ ] UCI communication
+- [ ] Elo limiting (`UCI_LimitStrength` + `UCI_Elo`)
+- [ ] Engine plays on its turn
+- [ ] Elo selector UI (presets + optional slider), placed in bottom sheet on mobile
+
+**Goal**: Play against strength-adjustable Stockfish.
+
+## Phase 3: Basic CCT Detection
+- [ ] `getChecks()`, `getCaptures()`
+- [ ] Basic `getThreats()` according to SPEC definition
+- [ ] Mobile-friendly controls (bottom sheet or floating buttons) for:
+  - Show Checks
+  - Show Captures
+  - Show Threats
+- [ ] Highlight squares / arrows on the board
+
+**Goal**: User can request CCT highlights.
+
+## Phase 4: Improved Threat Detection
+- [ ] Implement full threat rules from SPEC:
+  - Unprotected pieces
+  - Lower-value attacks higher-value
+  - Forks / double attacks
+- [ ] Optional simple 1-ply lookahead for strong threats
+- [ ] Visual distinction if useful
+
+**Goal**: Threats feel tactically relevant.
+
+## Phase 5: CCTO Training Modes
+- [ ] Mode selector: Off / Hints / Training
+- [ ] Hints mode: easy access to CCT buttons
+- [ ] Training mode: light checklist or forced glance before moving (keep it non-annoying on mobile)
+- [ ] Training mode: allow displaying all available CCTO candidate positions
+  for the current position, with Checks, Captures, Threats, and Optimize
+  visually distinguishable
+
+## Phase 6: Mobile-First Polish
+- [ ] Bottom sheet for controls and settings
+- [ ] Large touch targets
+- [ ] Responsive layout (board full width on phone, side panel on desktop)
+- [ ] Evaluation bar (optional, compact)
+- [ ] Game end handling
+- [ ] New Game flow optimized for mobile
+- [ ] Performance check on mid-range phones
+
+## Phase 7: Optional Enhancements
+- [ ] Simple post-game review
+- [ ] PWA (installable, offline)
+- [ ] PGN export
+- [ ] Board themes
+- [ ] Haptic feedback on mobile (optional)
+
+## Recommended Order
+1. Phase 0 + 1 (mobile-playable board)
+2. Phase 2 (engine)
+3. Phase 3 (basic CCT)
+4. Phase 4 (better threats)
+5. Phase 5 (modes)
+6. Phase 6 (mobile polish)
+
+## Key Technical Notes
+- Prioritize touch interaction and bottom-sheet UI from the start.
+- Keep engine in a Web Worker.
+- Use FEN as source of truth.
+- Test threat detection on real positions from games.
+- Test Elo feeling on actual device.
+
+## Deliverables
+- Working mobile-first Vue app
+- README with setup
+- Short note on how Threats are calculated
