@@ -77,4 +77,3 @@ positions.
 The repository currently contains the product specification and implementation
 plan. The next planned step is to create the Vite/Vue/TypeScript foundation and
 then implement a playable local chessboard.
-

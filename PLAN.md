@@ -1,22 +1,23 @@
 # Chess CCTO Trainer – Implementation Plan (Vue + Mobile-First)
 
 ## Phase 0: Project Setup
-- [ ] Create Vite + Vue 3 + TypeScript project
-- [ ] Install dependencies:
+
+- [x] Create Vite + Vue 3 + TypeScript project
+- [x] Install dependencies:
   - `chess.js`
   - Board library (e.g. `vue3-chessboard` or `cm-chessboard`)
   - Stockfish WASM solution
   - `pinia`
   - Tailwind CSS
-- [ ] Configure Tailwind with mobile-first mindset
-- [ ] Configure semantic Git commit messages using the Conventional Commits format
-- [ ] Configure the project linter and formatter
-- [ ] Add a focused test setup and initial test command
-- [ ] Add GitHub Actions CI for linting, type-checking, tests, and build
-- [ ] Add Dependabot configuration for dependency and GitHub Actions updates
-- [ ] Add automatic GitHub Pages deployment through GitHub Actions
-- [ ] Add a README with screenshot, short description, usage, build
-  instructions, and MIT license information
+- [x] Configure Tailwind with mobile-first mindset
+- [x] Configure semantic Git commit messages using the Conventional Commits format
+- [x] Configure the project linter and formatter
+- [x] Add a focused test setup and initial test command
+- [x] Add GitHub Actions CI for linting, formatting, type-checking, tests, and build
+- [x] Add Dependabot configuration for dependency and GitHub Actions updates
+- [x] Add automatic GitHub Pages deployment through GitHub Actions
+- [x] Add a README with screenshot, short description, usage, build
+      instructions, and MIT license information
 - [ ] Basic folder structure:
   ```
   src/
@@ -29,6 +30,7 @@
   ```
 
 ## Phase 1: Core Chessboard + chess.js
+
 - [ ] Integrate chessboard (touch-friendly)
 - [ ] Move making (tap or drag)
 - [ ] Legal move highlighting
@@ -40,6 +42,7 @@
 playable local chess experience on mobile.
 
 ## Phase 2: Stockfish Integration
+
 - [ ] Load Stockfish WASM (preferably in a Web Worker)
 - [ ] UCI communication
 - [ ] Elo limiting (`UCI_LimitStrength` + `UCI_Elo`)
@@ -49,6 +52,7 @@ playable local chess experience on mobile.
 **Goal**: Play against strength-adjustable Stockfish.
 
 ## Phase 3: Basic CCT Detection
+
 - [ ] `getChecks()`, `getCaptures()`
 - [ ] Basic `getThreats()` according to SPEC definition
 - [ ] Mobile-friendly controls (bottom sheet or floating buttons) for:
@@ -60,6 +64,7 @@ playable local chess experience on mobile.
 **Goal**: User can request CCT highlights.
 
 ## Phase 4: Improved Threat Detection
+
 - [ ] Implement full threat rules from SPEC:
   - Unprotected pieces
   - Lower-value attacks higher-value
@@ -70,14 +75,16 @@ playable local chess experience on mobile.
 **Goal**: Threats feel tactically relevant.
 
 ## Phase 5: CCTO Training Modes
+
 - [ ] Mode selector: Off / Hints / Training
 - [ ] Hints mode: easy access to CCT buttons
 - [ ] Training mode: light checklist or forced glance before moving (keep it non-annoying on mobile)
 - [ ] Training mode: allow displaying all available CCTO candidate positions
-  for the current position, with Checks, Captures, Threats, and Optimize
-  visually distinguishable
+      for the current position, with Checks, Captures, Threats, and Optimize
+      visually distinguishable
 
 ## Phase 6: Mobile-First Polish
+
 - [ ] Bottom sheet for controls and settings
 - [ ] Large touch targets
 - [ ] Responsive layout (board full width on phone, side panel on desktop)
@@ -87,6 +94,7 @@ playable local chess experience on mobile.
 - [ ] Performance check on mid-range phones
 
 ## Phase 7: Optional Enhancements
+
 - [ ] Simple post-game review
 - [ ] PWA (installable, offline)
 - [ ] PGN export
@@ -94,6 +102,7 @@ playable local chess experience on mobile.
 - [ ] Haptic feedback on mobile (optional)
 
 ## Recommended Order
+
 1. Phase 0 + 1 (mobile-playable board)
 2. Phase 2 (engine)
 3. Phase 3 (basic CCT)
@@ -102,6 +111,7 @@ playable local chess experience on mobile.
 6. Phase 6 (mobile polish)
 
 ## Key Technical Notes
+
 - Prioritize touch interaction and bottom-sheet UI from the start.
 - Keep engine in a Web Worker.
 - Use FEN as source of truth.
@@ -109,6 +119,7 @@ playable local chess experience on mobile.
 - Test Elo feeling on actual device.
 
 ## Deliverables
+
 - Working mobile-first Vue app
 - README with setup
 - Short note on how Threats are calculated

@@ -54,6 +54,7 @@ Run the validation commands:
 
 ```bash
 npm run lint
+npm run format:check
 npm run type-check
 npm run test
 ```
