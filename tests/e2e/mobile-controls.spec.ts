@@ -13,3 +13,21 @@ test('opens the mobile controls bottom sheet', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Close' })).toBeVisible()
   await expect(panel.getByLabel('CCTO mode')).toBeVisible()
 })
+
+test('shows a result and new-game action after resignation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  const panel = page.getByTestId('controls-panel')
+  await panel.getByRole('button', { name: 'Open' }).click()
+  await panel.getByRole('button', { name: 'Resign' }).click()
+
+  await expect(page.getByTestId('game-result')).toContainText(
+    'Engine wins by resignation',
+  )
+  await expect(
+    panel.getByRole('button', { name: 'Start new game' }),
+  ).toBeVisible()
+})

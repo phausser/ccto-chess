@@ -31,10 +31,13 @@ const humanColor = ref<'w' | 'b'>('w')
 const elo = ref(1400)
 const moves = ref<Move[]>([])
 const status = ref('Your move')
+const gameOver = ref(false)
+const gameResult = ref('')
 const engineState = ref<'idle' | 'thinking' | 'error'>('idle')
 const engineError = ref('')
 const isEngineThinking = ref(false)
 const controlsOpen = ref(false)
+const resigned = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
 const activeCct = ref<
@@ -121,14 +124,30 @@ function setCctoMode(mode: CctoMode) {
   resetTrainingChecklist()
 }
 
+function isFinished() {
+  return resigned.value || game.isGameOver()
+}
+
 function updatePosition() {
   fen.value = game.fen()
   moves.value = game.history({ verbose: true })
   resetTrainingChecklist()
-  status.value = game.isGameOver()
-    ? game.isCheckmate()
+  gameOver.value = isFinished()
+  gameResult.value = resigned.value
+    ? 'Engine wins by resignation'
+    : game.isCheckmate()
       ? `${game.turn() === 'w' ? 'Black' : 'White'} wins by checkmate`
-      : 'Game over'
+      : game.isStalemate()
+        ? 'Draw by stalemate'
+        : game.isInsufficientMaterial()
+          ? 'Draw by insufficient material'
+          : game.isThreefoldRepetition()
+            ? 'Draw by repetition'
+            : game.isDrawByFiftyMoves()
+              ? 'Draw by the fifty-move rule'
+              : ''
+  status.value = gameOver.value
+    ? gameResult.value
     : game.inCheck()
       ? `${game.turn() === 'w' ? 'White' : 'Black'} is in check`
       : `${game.turn() === 'w' ? 'White' : 'Black'} to move`
@@ -138,7 +157,7 @@ function updatePosition() {
 function syncMoveInput() {
   board?.disableMoveInput()
   if (
-    !game.isGameOver() &&
+    !isFinished() &&
     game.turn() === humanColor.value &&
     !isEngineThinking.value
   ) {
@@ -154,7 +173,7 @@ function finishHumanMove() {
   void board?.setPosition(game.fen(), true)
   syncMoveInput()
 
-  if (!game.isGameOver() && game.turn() !== humanColor.value) {
+  if (!isFinished() && game.turn() !== humanColor.value) {
     void requestEngineMove()
   }
 }
@@ -227,7 +246,7 @@ function handleMoveInput(event: {
 
 async function requestEngineMove() {
   if (
-    game.isGameOver() ||
+    isFinished() ||
     game.turn() === humanColor.value ||
     isEngineThinking.value
   ) {
@@ -267,6 +286,7 @@ function resetGame() {
   isEngineThinking.value = false
   engineState.value = 'idle'
   engineError.value = ''
+  resigned.value = false
   game.reset()
   activeCct.value = null
   clearCctMarkers()
@@ -279,6 +299,15 @@ function resetGame() {
   void board?.setPosition(game.fen(), true)
   syncMoveInput()
   if (humanColor.value === 'b') void requestEngineMove()
+}
+
+function resignGame() {
+  if (isFinished() || isEngineThinking.value) return
+
+  resigned.value = true
+  clearCct()
+  updatePosition()
+  syncMoveInput()
 }
 
 function flipBoard() {
@@ -377,6 +406,27 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <div
+            v-if="gameOver"
+            class="mt-5 rounded-2xl border border-emerald-800 bg-emerald-950/40 p-4"
+            data-testid="game-result"
+            role="status"
+          >
+            <p class="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+              Game finished
+            </p>
+            <p class="mt-1 text-lg font-semibold text-emerald-100">
+              {{ gameResult }}
+            </p>
+            <button
+              class="mt-4 min-h-12 w-full rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-emerald-300"
+              type="button"
+              @click="resetGame"
+            >
+              Start new game
+            </button>
+          </div>
+
           <div class="mt-5 grid grid-cols-2 gap-3">
             <button
               class="min-h-12 rounded-xl bg-sky-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-sky-400"
@@ -393,6 +443,15 @@ onBeforeUnmount(() => {
               Flip board
             </button>
           </div>
+          <button
+            v-if="!gameOver"
+            class="mt-3 min-h-11 w-full rounded-xl border border-red-900 px-4 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60"
+            type="button"
+            :disabled="isEngineThinking"
+            @click="resignGame"
+          >
+            Resign
+          </button>
 
           <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">
             <label class="grid gap-2 text-sm text-slate-300">
