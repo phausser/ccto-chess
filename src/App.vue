@@ -12,7 +12,12 @@ import {
   PROMOTION_DIALOG_RESULT_TYPE,
 } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { StockfishEngine } from './lib/stockfish'
-import { getCaptures, getChecks, getThreats } from './lib/game'
+import {
+  getCaptures,
+  getChecks,
+  getOptimizations,
+  getThreats,
+} from './lib/game'
 import 'cm-chessboard/assets/chessboard.css'
 import 'cm-chessboard/assets/extensions/markers/markers.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
@@ -31,13 +36,16 @@ const engineError = ref('')
 const isEngineThinking = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
-const activeCct = ref<'checks' | 'captures' | 'threats' | null>(null)
+const activeCct = ref<
+  'checks' | 'captures' | 'threats' | 'optimizations' | null
+>(null)
 type CctoMode = 'off' | 'hints' | 'training'
 const cctoMode = ref<CctoMode>('hints')
 const trainingChecklist = ref({
   checks: false,
   captures: false,
   threats: false,
+  optimizations: false,
 })
 const trainingComplete = computed(() =>
   Object.values(trainingChecklist.value).every(Boolean),
@@ -55,6 +63,10 @@ const cctOptions = {
   threats: {
     label: 'Threats',
     marker: MARKER_TYPE.circleWarning,
+  },
+  optimizations: {
+    label: 'Optimize',
+    marker: MARKER_TYPE.frame,
   },
 } as const
 
@@ -79,7 +91,9 @@ function showCct(type: keyof typeof cctOptions) {
       ? getChecks(game)
       : type === 'captures'
         ? getCaptures(game)
-        : getThreats(game).map(({ move }) => move)
+        : type === 'threats'
+          ? getThreats(game).map(({ move }) => move)
+          : getOptimizations(game).map(({ move }) => move)
 
   for (const move of moves) {
     board.addMarker(option.marker, move.to)
@@ -96,6 +110,7 @@ function resetTrainingChecklist() {
     checks: false,
     captures: false,
     threats: false,
+    optimizations: false,
   }
 }
 
@@ -436,6 +451,7 @@ onBeforeUnmount(() => {
                   { key: 'checks', label: 'Checks' },
                   { key: 'captures', label: 'Captures' },
                   { key: 'threats', label: 'Threats' },
+                  { key: 'optimizations', label: 'Optimize' },
                 ]"
                 :key="item.key"
                 class="flex min-h-11 items-center gap-3 rounded-xl border border-slate-800 px-3 py-2"
@@ -465,7 +481,7 @@ onBeforeUnmount(() => {
                 Clear
               </button>
             </div>
-            <div class="mt-3 grid grid-cols-3 gap-2">
+            <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <button
                 v-for="(option, type) in cctOptions"
                 :key="type"

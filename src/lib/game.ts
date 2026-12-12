@@ -18,6 +18,13 @@ export type ThreatOptions = {
   includeLookahead?: boolean
 }
 
+export type Optimization = {
+  move: Move
+  reasons: OptimizationReason[]
+}
+
+export type OptimizationReason = 'improves-mobility' | 'escapes-attack'
+
 const PIECE_VALUES = {
   p: 1,
   n: 3,
@@ -40,6 +47,19 @@ function positionForColor(game: Chess, color: 'w' | 'b'): Chess {
   fen[1] = color
   fen[3] = '-'
   return new Chess(fen.join(' '))
+}
+
+function attacksSquare(position: Chess, square: Square, color: 'w' | 'b') {
+  return positionForColor(position, color)
+    .moves({ verbose: true })
+    .some((move) => move.to === square && move.isCapture())
+}
+
+function pieceMobility(position: Chess, square: Square, color: 'w' | 'b') {
+  return positionForColor(position, color).moves({
+    square,
+    verbose: true,
+  }).length
 }
 
 function attackedSquaresByMovedPiece(position: Chess, move: Move): Move[] {
@@ -183,4 +203,37 @@ export function getThreats(game: Chess, options: ThreatOptions = {}): Threat[] {
   if (!options.includeLookahead) return directThreats
 
   return [...directThreats, ...getLookaheadThreats(game, directThreats)]
+}
+
+export function getOptimizations(game: Chess): Optimization[] {
+  const optimizations: Optimization[] = []
+
+  for (const move of legalMoves(game)) {
+    if (move.isCapture() || move.piece === 'p' || move.piece === 'k') continue
+
+    const piece = game.get(move.from)
+    if (!piece) continue
+
+    const position = positionAfterMove(move)
+    if (position.isCheck()) continue
+
+    const beforeMobility = pieceMobility(game, move.from, move.color)
+    const afterMobility = pieceMobility(position, move.to, move.color)
+    const improvesMobility = afterMobility >= beforeMobility + 2
+    const escapesAttack = attacksSquare(
+      game,
+      move.from,
+      move.color === 'w' ? 'b' : 'w',
+    )
+
+    const reasons: OptimizationReason[] = []
+    if (improvesMobility) reasons.push('improves-mobility')
+    if (escapesAttack) reasons.push('escapes-attack')
+
+    if (reasons.length > 0) {
+      optimizations.push({ move, reasons })
+    }
+  }
+
+  return optimizations
 }

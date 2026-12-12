@@ -14,3 +14,12 @@ test('removes legal move markers when move selection is canceled', async ({
   await board.locator('rect[data-square="e2"]').click()
   await expect(legalMoveMarkers).toHaveCount(0)
 })
+
+test('shows Optimize in the complete training scan', async ({ page }) => {
+  await page.goto('/')
+
+  await page.getByLabel('CCTO mode').selectOption('training')
+
+  await expect(page.getByRole('button', { name: 'Optimize' })).toBeVisible()
+  await expect(page.getByText('Optimize', { exact: true })).toHaveCount(2)
+})

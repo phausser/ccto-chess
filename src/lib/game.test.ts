@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { Chess } from 'chess.js'
-import { createInitialGame, getCaptures, getChecks, getThreats } from './game'
+import {
+  createInitialGame,
+  getCaptures,
+  getChecks,
+  getOptimizations,
+  getThreats,
+} from './game'
 
 describe('createInitialGame', () => {
   it('creates a new game in the standard starting position', () => {
@@ -99,6 +105,32 @@ describe('createInitialGame', () => {
 
       expect(getThreats(game).some(({ move }) => move.san === 'Re8+')).toBe(
         false,
+      )
+    })
+
+    it('finds a quiet move that improves a poorly placed piece', () => {
+      const game = new Chess('6k1/8/8/8/8/8/8/1N2K3 w - - 0 1')
+
+      expect(getOptimizations(game)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            move: expect.objectContaining({ san: 'Nc3' }),
+            reasons: expect.arrayContaining(['improves-mobility']),
+          }),
+        ]),
+      )
+    })
+
+    it('finds a move that gets an attacked piece out of danger', () => {
+      const game = new Chess('6k1/8/8/8/8/8/r7/R3K3 w - - 0 1')
+
+      expect(getOptimizations(game)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            move: expect.objectContaining({ san: 'Rb1' }),
+            reasons: expect.arrayContaining(['escapes-attack']),
+          }),
+        ]),
       )
     })
   })

@@ -79,7 +79,7 @@ playable local chess experience on mobile.
 - [x] Mode selector: Off / Hints / Training
 - [x] Hints mode: easy access to CCT buttons
 - [x] Training mode: light checklist or forced glance before moving (keep it non-annoying on mobile)
-- [ ] Training mode: allow displaying all available CCTO candidate positions
+- [x] Training mode: allow displaying all available CCTO candidate positions
       for the current position, with Checks, Captures, Threats, and Optimize
       visually distinguishable
 

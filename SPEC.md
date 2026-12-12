@@ -68,6 +68,10 @@ CCTO candidate moves for the current position. Checks, captures, threats, and
 optimization candidates should be distinguishable on the board and in the
 controls, so the user can inspect the full CCTO scan before choosing a move.
 
+**Optimize** candidates primarily improve a poorly placed own piece. In v1,
+this means a quiet move by a non-pawn piece that either significantly increases
+that piece's legal mobility or moves an attacked piece to a safer square.
+
 ### 4. Engine Integration
 
 - Stockfish with `UCI_LimitStrength` + `UCI_Elo`.
