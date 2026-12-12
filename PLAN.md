@@ -31,12 +31,12 @@
 
 ## Phase 1: Core Chessboard + chess.js
 
-- [ ] Integrate chessboard (touch-friendly)
-- [ ] Move making (tap or drag)
-- [ ] Legal move highlighting
-- [ ] Promotion handling (mobile dialog)
-- [ ] Board flip
-- [ ] Compact move list
+- [x] Integrate chessboard (touch-friendly)
+- [x] Move making (tap or drag)
+- [x] Legal move highlighting
+- [x] Promotion handling (mobile dialog)
+- [x] Board flip
+- [x] Compact move list
 
 **Goal**: A maintainable, continuously validated project foundation and a
 playable local chess experience on mobile.

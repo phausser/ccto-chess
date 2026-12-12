@@ -74,6 +74,5 @@ positions.
 
 ## Current status
 
-The repository currently contains the product specification and implementation
-plan. The next planned step is to create the Vite/Vue/TypeScript foundation and
-then implement a playable local chessboard.
+The repository contains the Vite/Vue/TypeScript foundation and a playable local
+chessboard backed by chess.js. The next planned step is Stockfish integration.

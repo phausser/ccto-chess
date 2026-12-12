@@ -8,15 +8,11 @@ with an interactive CCTO assistant for:
 - **Threats**
 - **Optimize**
 
-The project is currently in the setup phase. The playable board and the first
-application screenshot will be added during Phase 1.
+The project now includes a playable local chessboard backed by chess.js.
 
 ## Screenshot
 
 ![CCTO Chess Trainer concept preview](docs/screenshot.svg)
-
-> This is a concept preview. A real application screenshot will replace it
-> after the first playable chessboard is implemented.
 
 ## Usage
 
@@ -59,7 +55,9 @@ npm run type-check
 npm run test
 ```
 
-The exact scripts will be finalized when the Vite project is created.
+The current board supports legal move validation, move highlighting, promotion,
+board flipping, and a compact move list. Stockfish and CCTO analysis are
+planned for the following phases.
 
 ## License
 

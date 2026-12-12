@@ -15,6 +15,9 @@ export default tseslint.config(
   {
     files: ['**/*.{js,mjs,cjs,ts,vue}'],
     languageOptions: {
+      parserOptions: {
+        parser: tseslint.parser,
+      },
       globals: {
         ...globals.browser,
         ...globals.node,
