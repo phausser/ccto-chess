@@ -35,3 +35,19 @@ test('shows a result and new-game action after resignation', async ({
     panel.getByRole('button', { name: 'Start new game' }),
   ).toBeVisible()
 })
+
+test('keeps controls beside the board on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 844 })
+  await page.goto('/')
+
+  const board = await page.getByTestId('chessboard').locator('..').boundingBox()
+  const panel = await page.getByTestId('controls-panel').boundingBox()
+
+  expect(board).not.toBeNull()
+  expect(panel).not.toBeNull()
+  expect(panel!.x).toBeGreaterThan(board!.x)
+  expect(Math.abs(panel!.y - board!.y)).toBeLessThan(2)
+  await expect(
+    page.getByTestId('controls-panel').getByRole('button', { name: 'Open' }),
+  ).toBeHidden()
+})

@@ -352,18 +352,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-8">
     <section class="mx-auto flex max-w-6xl flex-col gap-6">
-      <header class="max-w-2xl">
-        <p
-          class="mb-2 text-sm font-semibold uppercase tracking-[0.3em] text-sky-400"
-        >
-          CCTO Chess Trainer
-        </p>
-        <h1 class="text-3xl font-bold tracking-tight sm:text-5xl">
-          Train your chess thinking
-        </h1>
-      </header>
-
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,42rem)_18rem]">
+      <div class="grid items-start gap-6 md:grid-cols-[minmax(0,42rem)_18rem]">
         <div class="rounded-3xl bg-slate-800 p-3 shadow-2xl sm:p-5">
           <div
             ref="boardElement"
@@ -373,7 +362,7 @@ onBeforeUnmount(() => {
         </div>
 
         <aside
-          class="fixed inset-x-0 bottom-0 z-30 max-h-[92vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl transition-transform sm:p-5 lg:static lg:max-h-none lg:overflow-visible lg:rounded-3xl lg:shadow-none"
+          class="fixed inset-x-0 bottom-0 z-30 max-h-[92vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl transition-transform sm:p-5 md:static md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-3xl md:shadow-none"
           :class="
             controlsOpen ? 'translate-y-0' : 'translate-y-[calc(100%-4.75rem)]'
           "
@@ -389,7 +378,7 @@ onBeforeUnmount(() => {
               {{ orientation === 'w' ? 'White' : 'Black' }} side
             </span>
             <button
-              class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold lg:hidden"
+              class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold md:hidden"
               type="button"
               :aria-expanded="controlsOpen"
               @click="controlsOpen = !controlsOpen"
