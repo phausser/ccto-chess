@@ -13,7 +13,7 @@ candidate detection, responsive board controls, and a settings panel.
 
 ## Screenshot
 
-![CCTO Chess Trainer desktop view](docs/screenshot.png)
+![CCTO Chess Trainer desktop view](docs/screenshot-current.png)
 
 ## Usage
 
