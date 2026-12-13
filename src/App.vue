@@ -91,7 +91,10 @@ const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
 const hapticsEnabled = ref(false)
 const undoStack = ref<UndoSnapshot[]>([])
-let customPiecesPreload: Promise<void> | null = null
+const pieceSpritePreloads: Record<'custom' | 'chibi', Promise<void> | null> = {
+  custom: null,
+  chibi: null,
+}
 let boardGeneration = 0
 const playerMoveCount = computed(
   () =>
@@ -777,22 +780,27 @@ function createBoard() {
   syncMoveInput()
 }
 
-function preloadCustomPieces() {
-  if (pieceSet.value !== 'custom') return Promise.resolve()
-  if (!customPiecesPreload) {
-    customPiecesPreload = fetch(customPiecesUrl, { cache: 'force-cache' })
+function preloadPieceSprite() {
+  if (pieceSet.value === 'standard') return Promise.resolve()
+
+  const spriteType = pieceSet.value
+  const spriteUrl = spriteType === 'custom' ? customPiecesUrl : chibiPiecesUrl
+  if (!pieceSpritePreloads[spriteType]) {
+    pieceSpritePreloads[spriteType] = fetch(spriteUrl, { cache: 'force-cache' })
       .then(async (response) => {
         if (!response.ok) {
-          throw new Error(`Could not load custom pieces (${response.status}).`)
+          throw new Error(
+            `Could not load ${spriteType} pieces (${response.status}).`,
+          )
         }
         await response.text()
       })
       .catch((error) => {
-        customPiecesPreload = null
+        pieceSpritePreloads[spriteType] = null
         throw error
       })
   }
-  return customPiecesPreload
+  return pieceSpritePreloads[spriteType]
 }
 
 async function recreateBoard() {
@@ -802,9 +810,9 @@ async function recreateBoard() {
   board = null
 
   try {
-    await preloadCustomPieces()
+    await preloadPieceSprite()
   } catch (error) {
-    console.error('Could not preload the custom piece sprite.', error)
+    console.error('Could not preload the piece sprite.', error)
   }
 
   if (generation !== boardGeneration) return
