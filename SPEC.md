@@ -128,8 +128,9 @@ that piece's legal mobility or moves an attacked piece to a safer square.
   fallback.
 - Persist the current game and relevant settings in local storage and restore
   them automatically on reload.
-- Allow PGN export, board color themes, the supplied custom piece set, and
-  optional haptic feedback on supported mobile devices.
+- Allow PGN export, board color themes, the supplied custom piece set, the
+  chibi family piece set, and optional haptic feedback on supported mobile
+  devices.
 - Undo restores the previous complete player/engine turn pair.
 
 ## Out of Scope (v1)
