@@ -446,43 +446,34 @@ function handleMoveInput(event: {
       (legalMove) =>
         legalMove.from === event.squareFrom && legalMove.to === event.squareTo,
     )
-  const regularMoveTag = candidate ? classifyMove(game, candidate) : undefined
-  const move = game.move({
-    from: event.squareFrom as Square,
-    to: event.squareTo as Square,
-  })
+  if (!candidate) return false
+  const moveTag = classifyMove(game, candidate)
 
-  if (move) {
-    undoStack.value.push(snapshot)
-    finishHumanMove(regularMoveTag)
+  if (candidate.promotion !== undefined) {
+    event.chessboard.showPromotionDialog(
+      event.squareTo as Square,
+      game.turn() === 'w' ? COLOR.white : COLOR.black,
+      (result: { type: string; piece?: string }) => {
+        if (result.type !== PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) return
+        if (!result.piece) return
+        undoStack.value.push(snapshot)
+        game.move({
+          from: event.squareFrom as Square,
+          to: event.squareTo as Square,
+          promotion: result.piece.charAt(1),
+        })
+        finishHumanMove(moveTag)
+      },
+    )
     return true
   }
 
-  const promotion = game
-    .moves({ square: event.squareFrom as Square, verbose: true })
-    .find(
-      (candidate) =>
-        candidate.to === event.squareTo && candidate.promotion !== undefined,
-    )
-
-  if (!promotion) return false
-  const promotionMoveTag = classifyMove(game, promotion)
-
-  event.chessboard.showPromotionDialog(
-    event.squareTo as Square,
-    game.turn() === 'w' ? COLOR.white : COLOR.black,
-    (result: { type: string; piece?: string }) => {
-      if (result.type !== PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) return
-      if (!result.piece) return
-      undoStack.value.push(snapshot)
-      game.move({
-        from: event.squareFrom as Square,
-        to: event.squareTo as Square,
-        promotion: result.piece.charAt(1),
-      })
-      finishHumanMove(promotionMoveTag)
-    },
-  )
+  game.move({
+    from: event.squareFrom as Square,
+    to: event.squareTo as Square,
+  })
+  undoStack.value.push(snapshot)
+  finishHumanMove(moveTag)
   return true
 }
 
@@ -694,77 +685,87 @@ onBeforeUnmount(() => {
             }}</span>
           </div>
           <div
-            ref="boardElement"
-            class="chessboard w-full"
-            data-testid="chessboard"
-          />
-          <div class="mt-3 grid grid-cols-4 gap-2" data-testid="ccto-toolbar">
-            <button
-              v-for="(option, type) in cctOptions"
-              :key="type"
-              class="min-h-11 rounded-xl border px-1 py-2 text-xs font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-40"
-              :class="cctButtonClass(type)"
-              type="button"
-              :aria-label="`${option.label} candidates`"
-              :aria-pressed="activeCct.has(type)"
-              :disabled="cctoMode === 'off' || gameOver"
-              @click="showCct(type)"
-            >
-              {{ option.shortLabel }}
-            </button>
-          </div>
-          <section
-            class="mt-4 border-t border-slate-700/80 pt-4"
-            data-testid="game-info"
-            aria-label="Game information"
+            class="lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-4"
+            data-testid="desktop-game-layout"
           >
-            <div class="flex items-center justify-between gap-3">
-              <p class="text-sm font-semibold text-slate-200">{{ status }}</p>
-              <span
-                v-if="gameOver"
-                class="rounded-full bg-emerald-400/15 px-2 py-1 text-xs font-semibold text-emerald-300"
-                data-testid="game-result"
-                role="status"
+            <div class="min-w-0">
+              <div
+                ref="boardElement"
+                class="chessboard w-full"
+                data-testid="chessboard"
+              />
+              <div
+                class="mt-3 grid grid-cols-4 gap-2"
+                data-testid="ccto-toolbar"
               >
-                {{ gameResult }}
-              </span>
+                <button
+                  v-for="(option, type) in cctOptions"
+                  :key="type"
+                  class="min-h-11 rounded-xl border px-1 py-2 text-xs font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-40"
+                  :class="cctButtonClass(type)"
+                  type="button"
+                  :aria-label="`${option.label} candidates`"
+                  :aria-pressed="activeCct.has(type)"
+                  :disabled="cctoMode === 'off' || gameOver"
+                  @click="showCct(type)"
+                >
+                  {{ option.shortLabel }}
+                </button>
+              </div>
             </div>
-            <ol
-              class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300"
-              data-testid="move-list"
+            <section
+              class="mt-4 border-t border-slate-700/80 pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
+              data-testid="game-info"
+              aria-label="Game information"
             >
-              <li v-if="moves.length === 0" class="text-slate-500">
-                No moves yet
-              </li>
-              <li
-                v-for="(move, index) in moves"
-                :key="`${move.move.from}-${move.move.to}-${index}`"
-              >
-                <span class="mr-2 text-slate-500"
-                  >{{ Math.floor(index / 2) + 1
-                  }}{{ index % 2 ? '...' : '.' }}</span
-                >
-                <span>{{ move.move.san }}</span>
+              <div class="flex items-center justify-between gap-3 lg:block">
+                <p class="text-sm font-semibold text-slate-200">{{ status }}</p>
                 <span
-                  v-if="move.ccto"
-                  class="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950"
-                  :class="
-                    move.ccto === 'checks'
-                      ? 'bg-red-400'
-                      : move.ccto === 'captures'
-                        ? 'bg-orange-400'
-                        : move.ccto === 'threats'
-                          ? 'bg-yellow-300'
-                          : 'bg-green-400'
-                  "
-                  data-testid="move-ccto-tag"
-                  :title="cctOptions[move.ccto].label"
+                  v-if="gameOver"
+                  class="rounded-full bg-emerald-400/15 px-2 py-1 text-xs font-semibold text-emerald-300"
+                  data-testid="game-result"
+                  role="status"
                 >
-                  {{ cctOptions[move.ccto].label }}
+                  {{ gameResult }}
                 </span>
-              </li>
-            </ol>
-          </section>
+              </div>
+              <ol
+                class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300"
+                data-testid="move-list"
+              >
+                <li v-if="moves.length === 0" class="text-slate-500">
+                  No moves yet
+                </li>
+                <li
+                  v-for="(move, index) in moves"
+                  :key="`${move.move.from}-${move.move.to}-${index}`"
+                >
+                  <span class="mr-2 text-slate-500"
+                    >{{ Math.floor(index / 2) + 1
+                    }}{{ index % 2 ? '...' : '.' }}</span
+                  >
+                  <span>{{ move.move.san }}</span>
+                  <span
+                    v-if="move.ccto"
+                    class="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950"
+                    :class="
+                      move.ccto === 'checks'
+                        ? 'bg-red-400'
+                        : move.ccto === 'captures'
+                          ? 'bg-orange-400'
+                          : move.ccto === 'threats'
+                            ? 'bg-yellow-300'
+                            : 'bg-green-400'
+                    "
+                    data-testid="move-ccto-tag"
+                    :title="cctOptions[move.ccto].label"
+                  >
+                    {{ cctOptions[move.ccto].label }}
+                  </span>
+                </li>
+              </ol>
+            </section>
+          </div>
         </div>
 
         <button

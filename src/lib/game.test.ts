@@ -134,4 +134,29 @@ describe('createInitialGame', () => {
       )
     })
   })
+
+  describe('standard pawn rules', () => {
+    it('supports promotion to another piece', () => {
+      const game = new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1')
+
+      const move = game.move({
+        from: 'a7',
+        to: 'a8',
+        promotion: 'q',
+      })
+
+      expect(move.san).toBe('a8=Q+')
+      expect(game.get('a8')).toEqual({ type: 'q', color: 'w' })
+    })
+
+    it('supports en passant captures', () => {
+      const game = new Chess('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2')
+
+      const move = game.move({ from: 'e5', to: 'd6' })
+
+      expect(move.san).toBe('exd6')
+      expect(game.get('d6')).toEqual({ type: 'p', color: 'w' })
+      expect(game.get('d5')).toBeUndefined()
+    })
+  })
 })

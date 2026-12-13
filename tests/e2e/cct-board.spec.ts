@@ -117,6 +117,7 @@ test('tags the player move with its CCTO category', async ({ page }) => {
 test('shows moves and their CCTO tags below the board toolbar', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   const board = page.getByTestId('chessboard')
 
@@ -131,4 +132,76 @@ test('shows moves and their CCTO tags below the board toolbar', async ({
   expect((await gameInfo.boundingBox())!.y).toBeGreaterThan(
     (await toolbar.boundingBox())!.y,
   )
+})
+
+test('shows moves beside the board on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 844 })
+  await page.goto('/')
+
+  const board = await page.getByTestId('chessboard').boundingBox()
+  const gameInfo = await page.getByTestId('game-info').boundingBox()
+
+  expect(board).not.toBeNull()
+  expect(gameInfo).not.toBeNull()
+  expect(gameInfo!.x).toBeGreaterThan(board!.x + board!.width)
+})
+
+test('allows a pawn to promote to another piece', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'ccto-chess-state',
+      JSON.stringify({
+        fen: '7k/P7/8/8/8/8/8/7K w - - 0 1',
+        moves: [],
+        orientation: 'w',
+        humanColor: 'w',
+        elo: 1400,
+        cctoMode: 'hints',
+        markerStyle: 'circles',
+        resigned: false,
+        undoStack: [],
+      }),
+    )
+  })
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+
+  await board.locator('rect[data-square="a7"]').click()
+  await board.locator('rect[data-square="a8"]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.locator('g.promotion-dialog-button-group[data-piece="wq"]').click()
+
+  await expect(page.getByTestId('move-list')).toContainText('a8=Q+')
+})
+
+test('allows an en passant capture', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'ccto-chess-state',
+      JSON.stringify({
+        fen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2',
+        moves: [],
+        orientation: 'w',
+        humanColor: 'w',
+        elo: 1400,
+        cctoMode: 'hints',
+        markerStyle: 'circles',
+        resigned: false,
+        undoStack: [],
+      }),
+    )
+  })
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+
+  await board.locator('rect[data-square="e5"]').click()
+  await board.locator('rect[data-square="d6"]').click()
+
+  await expect(page.getByTestId('move-list')).toContainText('exd6')
+  await expect(
+    board.locator('g[data-piece="wp"][data-square="d6"]'),
+  ).toBeVisible()
+  await expect(
+    board.locator('g[data-piece="bp"][data-square="d5"]'),
+  ).toHaveCount(0)
 })
