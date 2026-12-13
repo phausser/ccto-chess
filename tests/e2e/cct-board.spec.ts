@@ -15,16 +15,13 @@ test('removes legal move markers when move selection is canceled', async ({
   await expect(legalMoveMarkers).toHaveCount(0)
 })
 
-test('shows Optimize in the complete training scan', async ({ page }) => {
+test('shows Optimize without a training mode', async ({ page }) => {
   await page.goto('/')
-
-  await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByLabel('CCTO mode').selectOption('training')
 
   await expect(
     page.getByRole('button', { name: 'Optimize candidates' }),
   ).toBeVisible()
-  await expect(page.getByRole('checkbox').last()).toBeVisible()
+  await expect(page.getByText('Before you move')).toHaveCount(0)
 })
 
 test('shows a compact position evaluation bar', async ({ page }) => {
@@ -59,7 +56,7 @@ test('switches CCTO candidates from circles to movement arrows', async ({
   page,
 }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByRole('button', { name: 'Open settings' }).click()
   await page.getByLabel('Candidate display').selectOption('arrows')
   await page
     .getByTestId('controls-panel')
@@ -107,7 +104,7 @@ test('tags the player move with its CCTO category', async ({ page }) => {
   await board.locator('rect[data-square="b1"]').click()
   await board.locator('rect[data-square="c3"]').click()
 
-  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByRole('button', { name: 'Open settings' }).click()
   await expect(page.getByTestId('move-ccto-tag')).toHaveAttribute(
     'title',
     'Optimize',
@@ -140,10 +137,14 @@ test('shows moves beside the board on desktop', async ({ page }) => {
 
   const board = await page.getByTestId('chessboard').boundingBox()
   const gameInfo = await page.getByTestId('game-info').boundingBox()
+  const layout = await page.getByTestId('desktop-game-layout').boundingBox()
 
   expect(board).not.toBeNull()
   expect(gameInfo).not.toBeNull()
+  expect(layout).not.toBeNull()
   expect(gameInfo!.x).toBeGreaterThan(board!.x + board!.width)
+  expect(gameInfo!.y).toBe(layout!.y)
+  expect(gameInfo!.y + gameInfo!.height).toBe(layout!.y + layout!.height)
 })
 
 test('allows a pawn to promote to another piece', async ({ page }) => {

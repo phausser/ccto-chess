@@ -44,7 +44,6 @@ const menuOpen = ref(false)
 const resigned = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
-type CctoMode = 'off' | 'hints' | 'training'
 type CctoTag = 'checks' | 'captures' | 'threats' | 'optimizations'
 type CctType = CctoTag
 type MarkerStyle = 'circles' | 'arrows'
@@ -63,7 +62,6 @@ type PersistedState = {
   orientation: 'w' | 'b'
   humanColor: 'w' | 'b'
   elo: number
-  cctoMode: CctoMode
   markerStyle: MarkerStyle
   resigned: boolean
   undoStack: UndoSnapshot[]
@@ -72,18 +70,8 @@ type PersistedState = {
 const STORAGE_KEY = 'ccto-chess-state'
 const moves = ref<MoveEntry[]>([])
 const activeCct = ref<Set<CctType>>(new Set())
-const cctoMode = ref<CctoMode>('hints')
 const markerStyle = ref<MarkerStyle>('circles')
 const undoStack = ref<UndoSnapshot[]>([])
-const trainingChecklist = ref({
-  checks: false,
-  captures: false,
-  threats: false,
-  optimizations: false,
-})
-const trainingComplete = computed(() =>
-  Object.values(trainingChecklist.value).every(Boolean),
-)
 const evaluationLabel = computed(() => {
   if (!evaluation.value) return '—'
   if (evaluation.value.mate !== undefined) {
@@ -200,7 +188,6 @@ function persistState() {
     orientation: orientation.value,
     humanColor: humanColor.value,
     elo: elo.value,
-    cctoMode: cctoMode.value,
     markerStyle: markerStyle.value,
     resigned: resigned.value,
     undoStack: undoStack.value,
@@ -242,13 +229,6 @@ function restoreSavedState() {
       humanColor.value = saved.humanColor
     }
     if (typeof saved.elo === 'number') elo.value = saved.elo
-    if (
-      saved.cctoMode === 'off' ||
-      saved.cctoMode === 'hints' ||
-      saved.cctoMode === 'training'
-    ) {
-      cctoMode.value = saved.cctoMode
-    }
     if (saved.markerStyle === 'circles' || saved.markerStyle === 'arrows') {
       markerStyle.value = saved.markerStyle
     }
@@ -270,7 +250,7 @@ function movesForCct(type: CctType) {
 }
 
 function redrawActiveCct() {
-  if (!board || cctoMode.value === 'off') return
+  if (!board) return
   clearCctMarkers()
   for (const candidateType of activeCct.value) {
     for (const move of movesForCct(candidateType)) {
@@ -297,22 +277,6 @@ function showCct(type: CctType) {
 function clearCct() {
   activeCct.value = new Set()
   clearCctMarkers()
-}
-
-function resetTrainingChecklist() {
-  trainingChecklist.value = {
-    checks: false,
-    captures: false,
-    threats: false,
-    optimizations: false,
-  }
-}
-
-function setCctoMode(mode: CctoMode) {
-  cctoMode.value = mode
-  clearCct()
-  resetTrainingChecklist()
-  persistState()
 }
 
 function setMarkerStyle(style: MarkerStyle) {
@@ -361,7 +325,6 @@ function updatePosition(preserveMoves = false, moveTag?: CctoTag) {
       ccto: index === history.length - 1 ? moveTag : moves.value[index]?.ccto,
     }))
   }
-  resetTrainingChecklist()
   gameOver.value = isFinished()
   gameResult.value = resigned.value
     ? 'Engine wins by resignation'
@@ -433,11 +396,6 @@ function handleMoveInput(event: {
   }
 
   if (event.type !== INPUT_EVENT_TYPE.validateMoveInput) return
-
-  if (cctoMode.value === 'training' && !trainingComplete.value) {
-    status.value = 'Complete the CCT scan before moving'
-    return false
-  }
 
   const snapshot = createSnapshot()
   const candidate = game
@@ -646,19 +604,58 @@ onBeforeUnmount(() => {
     <section class="mx-auto flex max-w-6xl flex-col gap-6">
       <div class="grid items-start gap-6">
         <div class="rounded-3xl bg-slate-800 p-3 shadow-2xl sm:p-5">
-          <div class="mb-3 flex justify-end">
+          <div
+            class="mb-3 flex items-center justify-between gap-3"
+            data-testid="top-actions"
+          >
+            <div class="flex items-center gap-2">
+              <button
+                class="min-h-11 rounded-xl bg-sky-500 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+                type="button"
+                @click="resetGame"
+              >
+                New
+              </button>
+              <button
+                class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                type="button"
+                :disabled="isEngineThinking || undoStack.length === 0"
+                @click="undoGame"
+              >
+                Undo
+              </button>
+              <button
+                v-if="!gameOver"
+                class="min-h-11 rounded-xl border border-red-900 px-3 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60 disabled:cursor-not-allowed disabled:opacity-40"
+                type="button"
+                :disabled="isEngineThinking"
+                @click="resignGame"
+              >
+                Resign
+              </button>
+            </div>
             <button
-              class="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold transition hover:bg-slate-700"
+              class="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold transition hover:bg-slate-700"
               type="button"
-              aria-label="Open menu"
+              aria-label="Open settings"
               :aria-expanded="menuOpen"
               @click="menuOpen = true"
             >
-              <span class="grid gap-1" aria-hidden="true">
-                <span class="block h-0.5 w-5 bg-slate-200" />
-                <span class="block h-0.5 w-5 bg-slate-200" />
-                <span class="block h-0.5 w-5 bg-slate-200" />
-              </span>
+              <svg
+                aria-hidden="true"
+                class="size-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M10.3 2.8h3.4l.6 2.1a7.8 7.8 0 0 1 1.7 1l2.1-.6 1.7 3-1.6 1.5a8 8 0 0 1 0 2.1l1.6 1.5-1.7 3-2.1-.6a7.8 7.8 0 0 1-1.7 1l-.6 2.1h-3.4l-.6-2.1a7.8 7.8 0 0 1-1.7-1l-2.1.6-1.7-3 1.6-1.5a8 8 0 0 1 0-2.1L4.2 8.3l1.7-3 2.1.6a7.8 7.8 0 0 1 1.7-1l.6-2.1Z"
+                />
+                <circle cx="12" cy="10.9" r="2.7" />
+              </svg>
             </button>
           </div>
           <div
@@ -685,7 +682,7 @@ onBeforeUnmount(() => {
             }}</span>
           </div>
           <div
-            class="lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-4"
+            class="lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-stretch lg:gap-4"
             data-testid="desktop-game-layout"
           >
             <div class="min-w-0">
@@ -706,7 +703,7 @@ onBeforeUnmount(() => {
                   type="button"
                   :aria-label="`${option.label} candidates`"
                   :aria-pressed="activeCct.has(type)"
-                  :disabled="cctoMode === 'off' || gameOver"
+                  :disabled="gameOver"
                   @click="showCct(type)"
                 >
                   {{ option.shortLabel }}
@@ -714,7 +711,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <section
-              class="mt-4 border-t border-slate-700/80 pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
+              class="mt-4 border-t border-slate-700/80 pt-4 lg:mt-0 lg:h-full lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
               data-testid="game-info"
               aria-label="Game information"
             >
@@ -785,14 +782,6 @@ onBeforeUnmount(() => {
           data-testid="controls-panel"
         >
           <div class="flex items-start justify-between gap-4">
-            <div>
-              <h2 class="mt-1 text-xl font-semibold">{{ status }}</h2>
-            </div>
-            <span
-              class="rounded-full bg-slate-800 px-3 py-1 text-xs font-medium text-slate-300"
-            >
-              {{ orientation === 'w' ? 'White' : 'Black' }} side
-            </span>
             <button
               class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold"
               type="button"
@@ -803,76 +792,15 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div
-            v-if="gameOver"
-            class="mt-5 rounded-2xl border border-emerald-800 bg-emerald-950/40 p-4"
-          >
-            <p
-              class="text-sm font-semibold uppercase tracking-wider text-emerald-300"
-            >
-              Game finished
-            </p>
+          <div class="mt-5 border-t border-slate-800 pt-4">
             <button
-              class="mt-4 min-h-12 w-full rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-emerald-300"
-              type="button"
-              @click="resetGame"
-            >
-              Start new game
-            </button>
-          </div>
-
-          <div class="mt-5 grid grid-cols-2 gap-3">
-            <button
-              class="min-h-12 rounded-xl bg-sky-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-sky-400"
-              type="button"
-              @click="resetGame"
-            >
-              New game
-            </button>
-            <button
-              class="min-h-12 rounded-xl border border-slate-700 px-4 py-3 font-semibold transition hover:bg-slate-800"
+              class="min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
               type="button"
               @click="flipBoard"
             >
               Flip board
             </button>
-            <button
-              class="min-h-12 rounded-xl border border-slate-700 px-4 py-3 font-semibold transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-              type="button"
-              :disabled="isEngineThinking || undoStack.length === 0"
-              @click="undoGame"
-            >
-              Undo
-            </button>
-            <button
-              v-if="!gameOver"
-              class="min-h-12 rounded-xl border border-red-900 px-4 py-3 font-semibold text-red-200 transition hover:bg-red-950/60 disabled:cursor-not-allowed disabled:opacity-40"
-              type="button"
-              :disabled="isEngineThinking"
-              @click="resignGame"
-            >
-              Resign
-            </button>
-          </div>
-
-          <div class="mt-5 border-t border-slate-800 pt-4">
             <label class="grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">CCTO mode</span>
-              <select
-                :value="cctoMode"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                @change="
-                  setCctoMode(
-                    ($event.target as HTMLSelectElement).value as CctoMode,
-                  )
-                "
-              >
-                <option value="off">Off</option>
-                <option value="hints">Hints</option>
-                <option value="training">Training</option>
-              </select>
-            </label>
-            <label class="mt-4 grid gap-2 text-sm text-slate-300">
               <span class="font-semibold">Candidate display</span>
               <select
                 :value="markerStyle"
@@ -888,39 +816,6 @@ onBeforeUnmount(() => {
                 <option value="arrows">Move arrows</option>
               </select>
             </label>
-          </div>
-
-          <div
-            v-if="cctoMode === 'training'"
-            class="mt-5 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-4"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <h3 class="font-semibold">Before you move</h3>
-              <span
-                class="rounded-full bg-sky-400/15 px-2 py-1 text-xs font-semibold text-sky-200"
-              >
-                {{ trainingComplete ? 'Ready' : 'In progress' }}
-              </span>
-            </div>
-            <div class="mt-3 grid gap-2 text-sm">
-              <label
-                v-for="item in [
-                  { key: 'checks', label: 'Checks' },
-                  { key: 'captures', label: 'Captures' },
-                  { key: 'threats', label: 'Threats' },
-                  { key: 'optimizations', label: 'Optimize' },
-                ]"
-                :key="item.key"
-                class="flex min-h-11 items-center gap-3 rounded-xl border border-slate-800 px-3 py-2"
-              >
-                <input
-                  v-model="trainingChecklist[item.key]"
-                  class="size-4 accent-sky-400"
-                  type="checkbox"
-                />
-                <span>{{ item.label }}</span>
-              </label>
-            </div>
           </div>
 
           <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">

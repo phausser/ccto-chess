@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 
-test('opens the hamburger menu and keeps the CCTO toolbar below the board', async ({
+test('opens settings and keeps the CCTO toolbar below the board', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
-  const menuButton = page.getByRole('button', { name: 'Open menu' })
+  const menuButton = page.getByRole('button', { name: 'Open settings' })
   await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
   await menuButton.click()
 
@@ -15,7 +15,11 @@ test('opens the hamburger menu and keeps the CCTO toolbar below the board', asyn
       name: 'Close menu',
     }),
   ).toBeVisible()
-  await expect(page.getByLabel('CCTO mode')).toBeVisible()
+  await expect(page.getByLabel('CCTO mode')).toHaveCount(0)
+  await expect(
+    page.getByTestId('controls-panel').getByText('White to move'),
+  ).toHaveCount(0)
+  await expect(page.getByTestId('move-list')).toHaveCount(1)
   await expect(
     page.getByRole('button', { name: 'Checks candidates' }),
   ).toBeVisible()
@@ -33,35 +37,29 @@ test('opens the hamburger menu and keeps the CCTO toolbar below the board', asyn
   ).toHaveCount(0)
 })
 
-test('shows a result and new-game action after resignation', async ({
+test('shows a result and keeps actions above the board after resignation', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Open menu' }).click()
   await page.getByRole('button', { name: 'Resign' }).click()
 
   await expect(page.getByTestId('game-result')).toContainText(
     'Engine wins by resignation',
   )
-  await expect(
-    page.getByRole('button', { name: 'Start new game' }),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
 })
 
-test('keeps training controls in the open hamburger menu', async ({ page }) => {
+test('does not expose training controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByLabel('CCTO mode').selectOption('training')
-
-  await expect(page.getByText('Before you move')).toBeVisible()
-  await expect(page.getByRole('checkbox').first()).toBeVisible()
+  await expect(page.getByText('Before you move')).toHaveCount(0)
+  await expect(page.getByLabel('CCTO mode')).toHaveCount(0)
 })
 
-test('keeps the hamburger menu available on desktop', async ({ page }) => {
+test('keeps the settings icon available on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 844 })
   await page.goto('/')
 
@@ -78,8 +76,10 @@ test('keeps the hamburger menu available on desktop', async ({ page }) => {
   expect(boardElement!.width).toBeLessThanOrEqual(640)
   expect(boardElement!.x + boardElement!.width).toBeLessThanOrEqual(1024)
   expect(toolbar!.y).toBeGreaterThan(boardCard!.y)
-  await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible()
-  await page.getByRole('button', { name: 'Open menu' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Open settings' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Open settings' }).click()
   await expect(
     page.getByTestId('controls-panel').getByRole('button', {
       name: 'Close menu',
@@ -87,19 +87,21 @@ test('keeps the hamburger menu available on desktop', async ({ page }) => {
   ).toBeVisible()
 })
 
-test('restores the selected CCTO mode from local storage', async ({ page }) => {
+test('restores candidate display settings from local storage', async ({
+  page,
+}) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByLabel('CCTO mode').selectOption('training')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await page.getByLabel('Candidate display').selectOption('arrows')
 
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('ccto-chess-state') ?? '{}'),
   )
-  expect(saved.cctoMode).toBe('training')
+  expect(saved.markerStyle).toBe('arrows')
 
   await page.reload()
-  await page.getByRole('button', { name: 'Open menu' }).click()
-  await expect(page.getByLabel('CCTO mode')).toHaveValue('training')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await expect(page.getByLabel('Candidate display')).toHaveValue('arrows')
 })
 
 test('undoes a complete player and engine turn', async ({ page }) => {
@@ -109,7 +111,6 @@ test('undoes a complete player and engine turn', async ({ page }) => {
   await board.locator('rect[data-square="e2"]').click()
   await board.locator('rect[data-square="e4"]').click()
 
-  await page.getByRole('button', { name: 'Open menu' }).click()
   const undo = page.getByRole('button', { name: 'Undo' })
   await expect(undo).toBeEnabled({ timeout: 5000 })
   await undo.click()
