@@ -12,6 +12,7 @@ import {
   PROMOTION_DIALOG_RESULT_TYPE,
 } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { StockfishEngine } from './lib/stockfish'
+import type { EngineEvaluation } from './lib/stockfish'
 import {
   getCaptures,
   getChecks,
@@ -35,6 +36,7 @@ const gameOver = ref(false)
 const gameResult = ref('')
 const engineState = ref<'idle' | 'thinking' | 'error'>('idle')
 const engineError = ref('')
+const evaluation = ref<EngineEvaluation | null>(null)
 const isEngineThinking = ref(false)
 const controlsOpen = ref(false)
 const resigned = ref(false)
@@ -54,6 +56,21 @@ const trainingChecklist = ref({
 const trainingComplete = computed(() =>
   Object.values(trainingChecklist.value).every(Boolean),
 )
+const evaluationLabel = computed(() => {
+  if (!evaluation.value) return '—'
+  if (evaluation.value.mate !== undefined) {
+    return `${evaluation.value.mate > 0 ? '+' : '-'}#${Math.abs(
+      evaluation.value.mate,
+    )}`
+  }
+
+  const pawns = (evaluation.value.centipawns ?? 0) / 100
+  return `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)}`
+})
+const evaluationPercent = computed(() => {
+  const centipawns = evaluation.value?.centipawns ?? 0
+  return Math.max(5, Math.min(95, 50 + centipawns / 10))
+})
 
 const cctOptions = {
   checks: {
@@ -256,11 +273,24 @@ async function requestEngineMove() {
   isEngineThinking.value = true
   engineState.value = 'thinking'
   engineError.value = ''
+  evaluation.value = null
   status.value = 'Engine is thinking…'
   syncMoveInput()
 
   try {
-    const bestMove = await engine.getBestMove(game.fen(), elo.value)
+    const sideToMove = game.turn()
+    const bestMove = await engine.getBestMove(
+      game.fen(),
+      elo.value,
+      500,
+      (score) => {
+        const perspective = sideToMove === 'w' ? 1 : -1
+        evaluation.value =
+          score.centipawns !== undefined
+            ? { centipawns: score.centipawns * perspective }
+            : { mate: (score.mate ?? 0) * perspective }
+      },
+    )
     if (game.turn() === humanColor.value) return
 
     const from = bestMove.slice(0, 2) as Square
@@ -286,6 +316,7 @@ function resetGame() {
   isEngineThinking.value = false
   engineState.value = 'idle'
   engineError.value = ''
+  evaluation.value = null
   resigned.value = false
   game.reset()
   activeCct.value = null
@@ -354,6 +385,28 @@ onBeforeUnmount(() => {
     <section class="mx-auto flex max-w-6xl flex-col gap-6">
       <div class="grid items-start gap-6 md:grid-cols-[minmax(0,42rem)_18rem]">
         <div class="rounded-3xl bg-slate-800 p-3 shadow-2xl sm:p-5">
+          <div
+            class="mb-3 flex items-center gap-3 text-xs font-semibold text-slate-300"
+            data-testid="evaluation-bar"
+            role="progressbar"
+            aria-label="Position evaluation"
+            :aria-valuenow="evaluationPercent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span class="shrink-0 uppercase tracking-wider text-slate-400">
+              Eval
+            </span>
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-950">
+              <div
+                class="h-full rounded-full bg-sky-400 transition-[width] duration-300"
+                :style="{ width: `${evaluationPercent}%` }"
+              />
+            </div>
+            <span class="w-10 text-right text-slate-200">{{
+              evaluationLabel
+            }}</span>
+          </div>
           <div
             ref="boardElement"
             class="chessboard w-full"
@@ -455,7 +508,7 @@ onBeforeUnmount(() => {
               <button
                 v-for="(option, type) in cctOptions"
                 :key="type"
-                class="min-h-11 rounded-xl border px-1 py-2 text-xs font-semibold transition sm:px-2 sm:text-sm"
+                class="min-h-11 rounded-xl border px-1 py-2 text-[0.75rem] font-semibold leading-tight transition sm:px-2"
                 :class="
                   activeCct === type
                     ? 'border-sky-400 bg-sky-400/15 text-sky-200'
@@ -467,6 +520,58 @@ onBeforeUnmount(() => {
               >
                 {{ option.label }}
               </button>
+            </div>
+          </div>
+
+          <div class="mt-5 border-t border-slate-800 pt-4">
+            <label class="grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">CCTO mode</span>
+              <select
+                :value="cctoMode"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                @change="
+                  setCctoMode(
+                    ($event.target as HTMLSelectElement).value as CctoMode,
+                  )
+                "
+              >
+                <option value="off">Off</option>
+                <option value="hints">Hints</option>
+                <option value="training">Training</option>
+              </select>
+            </label>
+          </div>
+
+          <div
+            v-if="cctoMode === 'training'"
+            class="mt-5 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-4"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="font-semibold">Before you move</h3>
+              <span
+                class="rounded-full bg-sky-400/15 px-2 py-1 text-xs font-semibold text-sky-200"
+              >
+                {{ trainingComplete ? 'Ready' : 'In progress' }}
+              </span>
+            </div>
+            <div class="mt-3 grid gap-2 text-sm">
+              <label
+                v-for="item in [
+                  { key: 'checks', label: 'Checks' },
+                  { key: 'captures', label: 'Captures' },
+                  { key: 'threats', label: 'Threats' },
+                  { key: 'optimizations', label: 'Optimize' },
+                ]"
+                :key="item.key"
+                class="flex min-h-11 items-center gap-3 rounded-xl border border-slate-800 px-3 py-2"
+              >
+                <input
+                  v-model="trainingChecklist[item.key]"
+                  class="size-4 accent-sky-400"
+                  type="checkbox"
+                />
+                <span>{{ item.label }}</span>
+              </label>
             </div>
           </div>
 
@@ -498,63 +603,6 @@ onBeforeUnmount(() => {
                 <option :value="2200">2200+</option>
               </select>
             </label>
-          </div>
-
-          <div class="mt-6 border-t border-slate-800 pt-5">
-            <label class="grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">CCTO mode</span>
-              <select
-                :value="cctoMode"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                @change="
-                  setCctoMode(
-                    ($event.target as HTMLSelectElement).value as CctoMode,
-                  )
-                "
-              >
-                <option value="off">Off</option>
-                <option value="hints">Hints</option>
-                <option value="training">Training</option>
-              </select>
-            </label>
-          </div>
-
-          <div
-            v-if="cctoMode === 'training'"
-            class="mt-6 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-4"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <h3 class="font-semibold">Before you move</h3>
-                <p class="mt-1 text-sm leading-6 text-slate-400">
-                  Scan each category, then choose your move.
-                </p>
-              </div>
-              <span
-                class="rounded-full bg-sky-400/15 px-2 py-1 text-xs font-semibold text-sky-200"
-              >
-                {{ trainingComplete ? 'Ready' : 'In progress' }}
-              </span>
-            </div>
-            <div class="mt-3 grid gap-2 text-sm">
-              <label
-                v-for="item in [
-                  { key: 'checks', label: 'Checks' },
-                  { key: 'captures', label: 'Captures' },
-                  { key: 'threats', label: 'Threats' },
-                  { key: 'optimizations', label: 'Optimize' },
-                ]"
-                :key="item.key"
-                class="flex min-h-11 items-center gap-3 rounded-xl border border-slate-800 px-3 py-2"
-              >
-                <input
-                  v-model="trainingChecklist[item.key]"
-                  class="size-4 accent-sky-400"
-                  type="checkbox"
-                />
-                <span>{{ item.label }}</span>
-              </label>
-            </div>
           </div>
 
           <p

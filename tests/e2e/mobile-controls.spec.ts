@@ -36,6 +36,18 @@ test('shows a result and new-game action after resignation', async ({
   ).toBeVisible()
 })
 
+test('keeps training controls in the open mobile sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  const panel = page.getByTestId('controls-panel')
+  await panel.getByRole('button', { name: 'Open' }).click()
+  await panel.getByLabel('CCTO mode').selectOption('training')
+
+  await expect(panel.getByText('Before you move')).toBeInViewport()
+  await expect(panel.getByRole('checkbox').first()).toBeInViewport()
+})
+
 test('keeps controls beside the board on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 844 })
   await page.goto('/')
@@ -47,6 +59,9 @@ test('keeps controls beside the board on desktop', async ({ page }) => {
   expect(panel).not.toBeNull()
   expect(panel!.x).toBeGreaterThan(board!.x)
   expect(Math.abs(panel!.y - board!.y)).toBeLessThan(2)
+  await expect(
+    page.getByTestId('controls-panel').getByRole('button', { name: 'Checks' }),
+  ).toHaveCSS('font-size', '12px')
   await expect(
     page.getByTestId('controls-panel').getByRole('button', { name: 'Open' }),
   ).toBeHidden()

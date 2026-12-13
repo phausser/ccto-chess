@@ -47,6 +47,44 @@ describe('StockfishEngine', () => {
     expect(worker.postMessage).toHaveBeenCalledWith('go movetime 100')
   })
 
+  it('reports the latest evaluation while searching', async () => {
+    const worker = new FakeWorker()
+    worker.postMessage.mockImplementation((command: string) => {
+      queueMicrotask(() => {
+        const response = command.startsWith('go ')
+          ? 'info depth 8 score cp 34 pv e2e4'
+          : command === 'uci'
+            ? 'uciok'
+            : command === 'isready'
+              ? 'readyok'
+              : null
+        if (response) {
+          worker.onmessage?.({ data: response } as MessageEvent<string>)
+        }
+        if (command.startsWith('go ')) {
+          worker.onmessage?.({ data: 'bestmove e2e4' } as MessageEvent<string>)
+        }
+      })
+    })
+    const engine = new StockfishEngine({
+      workerFactory: () => worker as unknown as Worker,
+    })
+    const evaluations: number[] = []
+
+    await engine.getBestMove(
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      1400,
+      100,
+      (evaluation) => {
+        if (evaluation.centipawns !== undefined) {
+          evaluations.push(evaluation.centipawns)
+        }
+      },
+    )
+
+    expect(evaluations).toEqual([34])
+  })
+
   it('terminates the worker when stopped', async () => {
     const worker = new FakeWorker()
     const engine = new StockfishEngine({

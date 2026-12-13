@@ -3,6 +3,11 @@ import engineWasmUrl from 'stockfish/bin/stockfish-19-lite-single.wasm?url'
 
 export type WorkerFactory = () => Worker
 
+export type EngineEvaluation = {
+  centipawns?: number
+  mate?: number
+}
+
 export type StockfishEngineOptions = {
   workerFactory?: WorkerFactory
 }
@@ -52,6 +57,7 @@ export class StockfishEngine {
     fen: string,
     elo: number,
     moveTimeMs = 500,
+    onEvaluation?: (evaluation: EngineEvaluation) => void,
   ): Promise<string> {
     await this.start()
 
@@ -68,7 +74,18 @@ export class StockfishEngine {
     worker.postMessage(`position fen ${fen}`)
     worker.postMessage(`go movetime ${moveTimeMs}`)
 
-    const bestMove = await this.waitFor((line) => line.startsWith('bestmove '))
+    const bestMove = await this.waitFor(
+      (line) => line.startsWith('bestmove '),
+      (line) => {
+        const score = line.match(/\bscore (cp|mate) (-?\d+)/)
+        if (!score || !onEvaluation) return
+
+        const value = Number(score[2])
+        onEvaluation(
+          score[1] === 'cp' ? { centipawns: value } : { mate: value },
+        )
+      },
+    )
     const move = bestMove.split(/\s+/)[1]
     if (!move || move === '(none)') {
       throw new Error('Stockfish did not return a legal move.')
@@ -91,9 +108,19 @@ export class StockfishEngine {
     pending.resolve(line)
   }
 
-  private waitFor(match: (line: string) => boolean): Promise<string> {
+  private waitFor(
+    match: (line: string) => boolean,
+    onLine?: (line: string) => void,
+  ): Promise<string> {
     return new Promise((resolve, reject) => {
-      this.pending.push({ match, resolve, reject })
+      this.pending.push({
+        match: (line) => {
+          onLine?.(line)
+          return match(line)
+        },
+        resolve,
+        reject,
+      })
     })
   }
 

@@ -23,3 +23,11 @@ test('shows Optimize in the complete training scan', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Optimize' })).toBeVisible()
   await expect(page.getByText('Optimize', { exact: true })).toHaveCount(2)
 })
+
+test('shows a compact position evaluation bar', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(
+    page.getByRole('progressbar', { name: 'Position evaluation' }),
+  ).toBeVisible()
+})
