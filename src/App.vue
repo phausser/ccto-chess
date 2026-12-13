@@ -7,6 +7,7 @@ import {
   Markers,
   MARKER_TYPE,
 } from 'cm-chessboard/src/extensions/markers/Markers.js'
+import { Arrows } from 'cm-chessboard/src/extensions/arrows/Arrows.js'
 import {
   PromotionDialog,
   PROMOTION_DIALOG_RESULT_TYPE,
@@ -21,8 +22,10 @@ import {
 } from './lib/game'
 import 'cm-chessboard/assets/chessboard.css'
 import 'cm-chessboard/assets/extensions/markers/markers.css'
+import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from 'cm-chessboard/assets/extensions/markers/markers.svg?url'
+import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
 
 const boardElement = ref<HTMLElement | null>(null)
 const game = new Chess()
@@ -30,7 +33,6 @@ const fen = ref(game.fen())
 const orientation = ref<'w' | 'b'>('w')
 const humanColor = ref<'w' | 'b'>('w')
 const elo = ref(1400)
-const moves = ref<Move[]>([])
 const status = ref('Your move')
 const gameOver = ref(false)
 const gameResult = ref('')
@@ -44,25 +46,34 @@ const engine = new StockfishEngine()
 let board: Chessboard | null = null
 type CctoMode = 'off' | 'hints' | 'training'
 type CctType = 'checks' | 'captures' | 'threats' | 'optimizations' | 'all'
+type MarkerStyle = 'circles' | 'arrows'
+type CctoTag = Exclude<CctType, 'all'>
+type MoveEntry = {
+  move: Move
+  ccto?: CctoTag
+}
 type UndoSnapshot = {
   fen: string
-  moves: Move[]
+  moves: MoveEntry[]
   orientation: 'w' | 'b'
 }
 type PersistedState = {
   fen: string
-  moves: Move[]
+  moves: MoveEntry[]
   orientation: 'w' | 'b'
   humanColor: 'w' | 'b'
   elo: number
   cctoMode: CctoMode
+  markerStyle: MarkerStyle
   resigned: boolean
   undoStack: UndoSnapshot[]
 }
 
 const STORAGE_KEY = 'ccto-chess-state'
+const moves = ref<MoveEntry[]>([])
 const activeCct = ref<CctType | null>(null)
 const cctoMode = ref<CctoMode>('hints')
+const markerStyle = ref<MarkerStyle>('circles')
 const undoStack = ref<UndoSnapshot[]>([])
 const trainingChecklist = ref({
   checks: false,
@@ -90,51 +101,96 @@ const evaluationPercent = computed(() => {
 })
 
 const markerTypes = {
-  checks: { class: 'marker-circle-ccto-checks', slice: 'markerCircle' },
-  captures: { class: 'marker-circle-ccto-captures', slice: 'markerCircle' },
-  threats: { class: 'marker-circle-ccto-threats', slice: 'markerCircle' },
-  optimizations: {
-    class: 'marker-circle-ccto-optimizations',
-    slice: 'markerCircle',
+  checks: {
+    class: 'marker-dot-ccto-checks',
+    slice: 'markerDot',
+    position: 'above',
   },
+  captures: {
+    class: 'marker-dot-ccto-captures',
+    slice: 'markerDot',
+    position: 'above',
+  },
+  threats: {
+    class: 'marker-dot-ccto-threats',
+    slice: 'markerDot',
+    position: 'above',
+  },
+  optimizations: {
+    class: 'marker-dot-ccto-optimizations',
+    slice: 'markerDot',
+    position: 'above',
+  },
+} as const
+const arrowTypes = {
+  checks: { class: 'arrow-ccto-checks' },
+  captures: { class: 'arrow-ccto-captures' },
+  threats: { class: 'arrow-ccto-threats' },
+  optimizations: { class: 'arrow-ccto-optimizations' },
 } as const
 
 const cctOptions = {
   checks: {
     shortLabel: 'C',
     label: 'Checks',
-    color: 'red',
-    marker: markerTypes.checks,
   },
   captures: {
     shortLabel: 'C',
     label: 'Captures',
-    color: 'orange',
-    marker: markerTypes.captures,
   },
   threats: {
     shortLabel: 'T',
     label: 'Threats',
-    color: 'yellow',
-    marker: markerTypes.threats,
   },
   optimizations: {
     shortLabel: 'O',
     label: 'Optimize',
-    color: 'green',
-    marker: markerTypes.optimizations,
   },
   all: {
     shortLabel: '*',
     label: 'All',
-    color: 'white',
   },
 } as const
+
+function moveKey(move: Pick<Move, 'from' | 'to'>) {
+  return `${move.from}-${move.to}`
+}
+
+function movesForCctOnPosition(position: Chess, type: CctoTag) {
+  return type === 'checks'
+    ? getChecks(position)
+    : type === 'captures'
+      ? getCaptures(position)
+      : type === 'threats'
+        ? getThreats(position).map(({ move }) => move)
+        : getOptimizations(position).map(({ move }) => move)
+}
+
+function classifyMove(position: Chess, move: Move): CctoTag | undefined {
+  for (const category of [
+    'checks',
+    'captures',
+    'threats',
+    'optimizations',
+  ] as const) {
+    if (
+      movesForCctOnPosition(position, category).some(
+        (candidate) => moveKey(candidate) === moveKey(move),
+      )
+    ) {
+      return category
+    }
+  }
+  return undefined
+}
 
 function createSnapshot(): UndoSnapshot {
   return {
     fen: game.fen(),
-    moves: moves.value.map((move) => ({ ...move })),
+    moves: moves.value.map((entry) => ({
+      move: { ...entry.move },
+      ccto: entry.ccto,
+    })),
     orientation: orientation.value,
   }
 }
@@ -149,6 +205,7 @@ function persistState() {
     humanColor: humanColor.value,
     elo: elo.value,
     cctoMode: cctoMode.value,
+    markerStyle: markerStyle.value,
     resigned: resigned.value,
     undoStack: undoStack.value,
   }
@@ -177,7 +234,11 @@ function restoreSavedState() {
     if (typeof saved.fen !== 'string') throw new Error('Invalid saved FEN.')
 
     game.load(saved.fen)
-    if (Array.isArray(saved.moves)) moves.value = saved.moves
+    if (Array.isArray(saved.moves)) {
+      moves.value = saved.moves.map((entry) =>
+        'move' in entry ? entry : { move: entry as unknown as Move },
+      )
+    }
     if (saved.orientation === 'w' || saved.orientation === 'b') {
       orientation.value = saved.orientation
     }
@@ -192,6 +253,9 @@ function restoreSavedState() {
     ) {
       cctoMode.value = saved.cctoMode
     }
+    if (saved.markerStyle === 'circles' || saved.markerStyle === 'arrows') {
+      markerStyle.value = saved.markerStyle
+    }
     resigned.value = saved.resigned === true
     if (Array.isArray(saved.undoStack)) undoStack.value = saved.undoStack
   } catch (error) {
@@ -202,16 +266,11 @@ function restoreSavedState() {
 
 function clearCctMarkers() {
   board?.removeMarkers()
+  board?.removeArrows()
 }
 
 function movesForCct(type: Exclude<CctType, 'all'>) {
-  return type === 'checks'
-    ? getChecks(game)
-    : type === 'captures'
-      ? getCaptures(game)
-      : type === 'threats'
-        ? getThreats(game).map(({ move }) => move)
-        : getOptimizations(game).map(({ move }) => move)
+  return movesForCctOnPosition(game, type)
 }
 
 function showCct(type: CctType) {
@@ -232,7 +291,11 @@ function showCct(type: CctType) {
       : [type]
   for (const candidateType of types) {
     for (const move of movesForCct(candidateType)) {
-      board.addMarker(cctOptions[candidateType].marker, move.to)
+      if (markerStyle.value === 'circles') {
+        board.addMarker(markerTypes[candidateType], move.to)
+      } else {
+        board.addArrow(arrowTypes[candidateType], move.from, move.to)
+      }
     }
   }
 }
@@ -258,13 +321,53 @@ function setCctoMode(mode: CctoMode) {
   persistState()
 }
 
+function setMarkerStyle(style: MarkerStyle) {
+  markerStyle.value = style
+  clearCctMarkers()
+  if (activeCct.value) showCct(activeCct.value)
+  persistState()
+}
+
+function cctButtonClass(type: CctType) {
+  const active = activeCct.value === type
+  if (type === 'checks') {
+    return active
+      ? 'border-red-400 bg-red-500 text-white'
+      : 'border-red-500/70 text-red-300 hover:bg-red-950/40'
+  }
+  if (type === 'captures') {
+    return active
+      ? 'border-orange-300 bg-orange-500 text-white'
+      : 'border-orange-500/70 text-orange-300 hover:bg-orange-950/40'
+  }
+  if (type === 'threats') {
+    return active
+      ? 'border-yellow-200 bg-yellow-400 text-slate-950'
+      : 'border-yellow-400/70 text-yellow-200 hover:bg-yellow-950/40'
+  }
+  if (type === 'optimizations') {
+    return active
+      ? 'border-green-300 bg-green-500 text-white'
+      : 'border-green-500/70 text-green-300 hover:bg-green-950/40'
+  }
+  return active
+    ? 'border-white bg-white text-slate-950'
+    : 'border-slate-300/70 text-slate-100 hover:bg-slate-700'
+}
+
 function isFinished() {
   return resigned.value || game.isGameOver()
 }
 
-function updatePosition(preserveMoves = false) {
+function updatePosition(preserveMoves = false, moveTag?: CctoTag) {
   fen.value = game.fen()
-  if (!preserveMoves) moves.value = game.history({ verbose: true })
+  if (!preserveMoves) {
+    const history = game.history({ verbose: true })
+    moves.value = history.map((move, index) => ({
+      move,
+      ccto: index === history.length - 1 ? moveTag : moves.value[index]?.ccto,
+    }))
+  }
   resetTrainingChecklist()
   gameOver.value = isFinished()
   gameResult.value = resigned.value
@@ -303,8 +406,8 @@ function syncMoveInput() {
   }
 }
 
-function finishHumanMove() {
-  updatePosition()
+function finishHumanMove(moveTag?: CctoTag) {
+  updatePosition(false, moveTag)
   void board?.setPosition(game.fen(), true)
   syncMoveInput()
 
@@ -344,6 +447,13 @@ function handleMoveInput(event: {
   }
 
   const snapshot = createSnapshot()
+  const candidate = game
+    .moves({ verbose: true })
+    .find(
+      (legalMove) =>
+        legalMove.from === event.squareFrom && legalMove.to === event.squareTo,
+    )
+  const regularMoveTag = candidate ? classifyMove(game, candidate) : undefined
   const move = game.move({
     from: event.squareFrom as Square,
     to: event.squareTo as Square,
@@ -351,7 +461,7 @@ function handleMoveInput(event: {
 
   if (move) {
     undoStack.value.push(snapshot)
-    finishHumanMove()
+    finishHumanMove(regularMoveTag)
     return true
   }
 
@@ -363,6 +473,7 @@ function handleMoveInput(event: {
     )
 
   if (!promotion) return false
+  const promotionMoveTag = classifyMove(game, promotion)
 
   event.chessboard.showPromotionDialog(
     event.squareTo as Square,
@@ -376,7 +487,7 @@ function handleMoveInput(event: {
         to: event.squareTo as Square,
         promotion: result.piece.charAt(1),
       })
-      finishHumanMove()
+      finishHumanMove(promotionMoveTag)
     },
   )
   return true
@@ -528,6 +639,7 @@ onMounted(() => {
         class: Markers,
         props: { sprite: markersUrl, autoMarkers: MARKER_TYPE.frame },
       },
+      { class: Arrows, props: { sprite: arrowsUrl } },
       { class: PromotionDialog, props: { language: 'en' } },
     ],
   })
@@ -563,7 +675,6 @@ onBeforeUnmount(() => {
                 <span class="block h-0.5 w-5 bg-slate-200" />
                 <span class="block h-0.5 w-5 bg-slate-200" />
               </span>
-              <span>Menu</span>
             </button>
           </div>
           <div
@@ -599,17 +710,7 @@ onBeforeUnmount(() => {
               v-for="(option, type) in cctOptions"
               :key="type"
               class="min-h-11 rounded-xl border px-1 py-2 text-xs font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-40"
-              :class="
-                type === 'checks'
-                  ? 'border-red-500/70 text-red-300 hover:bg-red-950/40'
-                  : type === 'captures'
-                    ? 'border-orange-500/70 text-orange-300 hover:bg-orange-950/40'
-                    : type === 'threats'
-                      ? 'border-yellow-400/70 text-yellow-200 hover:bg-yellow-950/40'
-                      : type === 'optimizations'
-                        ? 'border-green-500/70 text-green-300 hover:bg-green-950/40'
-                        : 'border-slate-300/70 text-slate-100 hover:bg-slate-700'
-              "
+              :class="cctButtonClass(type)"
               type="button"
               :aria-label="`${option.label} candidates`"
               :aria-pressed="activeCct === type"
@@ -730,6 +831,22 @@ onBeforeUnmount(() => {
                 <option value="training">Training</option>
               </select>
             </label>
+            <label class="mt-4 grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">Candidate display</span>
+              <select
+                :value="markerStyle"
+                aria-label="Candidate display"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                @change="
+                  setMarkerStyle(
+                    ($event.target as HTMLSelectElement).value as MarkerStyle,
+                  )
+                "
+              >
+                <option value="circles">Small circles</option>
+                <option value="arrows">Move arrows</option>
+              </select>
+            </label>
           </div>
 
           <div
@@ -813,13 +930,30 @@ onBeforeUnmount(() => {
               </li>
               <li
                 v-for="(move, index) in moves"
-                :key="`${move.from}-${move.to}-${index}`"
+                :key="`${move.move.from}-${move.move.to}-${index}`"
               >
                 <span class="mr-2 text-slate-500"
                   >{{ Math.floor(index / 2) + 1
                   }}{{ index % 2 ? '...' : '.' }}</span
                 >
-                {{ move.san }}
+                {{ move.move.san }}
+                <span
+                  v-if="move.ccto"
+                  class="ml-1 inline-flex size-5 items-center justify-center rounded-full text-[10px] font-black text-slate-950"
+                  :class="
+                    move.ccto === 'checks'
+                      ? 'bg-red-400'
+                      : move.ccto === 'captures'
+                        ? 'bg-orange-400'
+                        : move.ccto === 'threats'
+                          ? 'bg-yellow-300'
+                          : 'bg-green-400'
+                  "
+                  data-testid="move-ccto-tag"
+                  :title="cctOptions[move.ccto].label"
+                >
+                  {{ cctOptions[move.ccto].shortLabel }}
+                </span>
               </li>
             </ol>
           </div>

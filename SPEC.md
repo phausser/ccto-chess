@@ -103,6 +103,10 @@ that piece's legal mobility or moves an attacked piece to a safer square.
   - `*` All candidates
 - Show category-colored dots/circles on matching destination squares: red for
   Checks, orange for Captures, yellow for Threats, and green for Optimize.
+- Let the user choose between small colored destination circles and colored
+  movement arrows in the menu.
+- After each player move, show its CCTO category as a colored tag in the move
+  list when it matches a category.
 - Put general actions and settings in a hamburger menu:
   - New Game
   - Flip board

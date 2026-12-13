@@ -112,6 +112,8 @@ playable local chess experience on mobile.
   - `*` All candidates
 - [x] Replace the current marker presentation with category-colored dots/circles
       on the relevant destination squares.
+- [x] Allow choosing colored circles or movement arrows for CCTO candidates.
+- [x] Tag the player's moves in the move list with their detected CCTO category.
 - [x] Persist the playable game state in `localStorage`:
   - FEN and move history
   - player side and board orientation

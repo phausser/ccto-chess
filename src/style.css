@@ -22,30 +22,46 @@ body {
   min-width: 320px;
 }
 
-.cm-chessboard .markers .marker.marker-circle-ccto-checks {
+.cm-chessboard .markers .marker.marker-dot-ccto-checks {
   fill: #ef4444;
-  opacity: 0.8;
-  stroke: #ef4444;
-  stroke-width: 3px;
+  opacity: 0.95;
 }
 
-.cm-chessboard .markers .marker.marker-circle-ccto-captures {
+.cm-chessboard .markers .marker.marker-dot-ccto-captures {
   fill: #f97316;
-  opacity: 0.8;
-  stroke: #f97316;
-  stroke-width: 3px;
+  opacity: 0.95;
 }
 
-.cm-chessboard .markers .marker.marker-circle-ccto-threats {
+.cm-chessboard .markers .marker.marker-dot-ccto-threats {
   fill: #facc15;
-  opacity: 0.85;
-  stroke: #facc15;
-  stroke-width: 3px;
+  opacity: 0.95;
 }
 
-.cm-chessboard .markers .marker.marker-circle-ccto-optimizations {
+.cm-chessboard .markers .marker.marker-dot-ccto-optimizations {
   fill: #22c55e;
-  opacity: 0.8;
+  opacity: 0.95;
+}
+
+.cm-chessboard .arrow-ccto-checks .arrow-head,
+.cm-chessboard .arrow-ccto-checks .arrow-line {
+  fill: #ef4444;
+  stroke: #ef4444;
+}
+
+.cm-chessboard .arrow-ccto-captures .arrow-head,
+.cm-chessboard .arrow-ccto-captures .arrow-line {
+  fill: #f97316;
+  stroke: #f97316;
+}
+
+.cm-chessboard .arrow-ccto-threats .arrow-head,
+.cm-chessboard .arrow-ccto-threats .arrow-line {
+  fill: #facc15;
+  stroke: #facc15;
+}
+
+.cm-chessboard .arrow-ccto-optimizations .arrow-head,
+.cm-chessboard .arrow-ccto-optimizations .arrow-line {
+  fill: #22c55e;
   stroke: #22c55e;
-  stroke-width: 3px;
 }

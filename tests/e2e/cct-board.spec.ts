@@ -51,6 +51,50 @@ test('marks Optimize candidates with green circles', async ({ page }) => {
 
   const markers = page
     .getByTestId('chessboard')
-    .locator('use.marker-circle-ccto-optimizations')
+    .locator('use.marker-dot-ccto-optimizations')
   expect(await markers.count()).toBeGreaterThan(0)
+})
+
+test('switches CCTO candidates from circles to movement arrows', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByLabel('Candidate display').selectOption('arrows')
+  await page
+    .getByTestId('controls-panel')
+    .getByRole('button', { name: 'Close menu' })
+    .click()
+  await page.getByRole('button', { name: 'All candidates' }).click()
+
+  expect(
+    await page
+      .getByTestId('chessboard')
+      .locator('g.arrow[class*="arrow-ccto-"]')
+      .count(),
+  ).toBeGreaterThan(0)
+})
+
+test('fills the active CCTO button with its category color', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const checks = page.getByRole('button', { name: 'Checks candidates' })
+  await checks.click()
+  await expect(checks).toHaveAttribute('aria-pressed', 'true')
+  await expect(checks).toHaveClass(/bg-red-500/)
+})
+
+test('tags the player move with its CCTO category', async ({ page }) => {
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+
+  await board.locator('rect[data-square="b1"]').click()
+  await board.locator('rect[data-square="c3"]').click()
+
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await expect(page.getByTestId('move-ccto-tag')).toHaveAttribute(
+    'title',
+    'Optimize',
+  )
 })

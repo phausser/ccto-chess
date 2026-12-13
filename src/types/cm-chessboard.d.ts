@@ -44,6 +44,8 @@ declare module 'cm-chessboard' {
       type: { class: string; slice: string; position?: string },
       square: string,
     ): void
+    addArrow(type: { class: string }, from: string, to: string): void
+    removeArrows(type?: { class: string }, from?: string, to?: string): void
     removeMarkers(
       type?: { class: string; slice: string; position?: string },
       square?: string,
@@ -66,6 +68,18 @@ declare module 'cm-chessboard/src/extensions/markers/Markers.js' {
     dot: { class: string; slice: string; position: string }
   }
   export class Markers {}
+}
+
+declare module 'cm-chessboard/src/extensions/arrows/Arrows.js' {
+  export const ARROW_TYPE: {
+    default: { class: string }
+    success: { class: string }
+    secondary: { class: string }
+    warning: { class: string }
+    info: { class: string }
+    danger: { class: string }
+  }
+  export class Arrows {}
 }
 
 declare module 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js' {
