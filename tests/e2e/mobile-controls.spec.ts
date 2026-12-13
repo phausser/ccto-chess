@@ -203,3 +203,21 @@ test('undoes a complete player and engine turn', async ({ page }) => {
 
   await expect(page.getByText('No moves yet')).toBeVisible()
 })
+
+test('renders and persists the chibi piece set', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await page.getByLabel('Piece set').selectOption('chibi')
+
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('ccto-chess-state') ?? '{}'),
+  )
+  expect(saved.pieceSet).toBe('chibi')
+
+  const pieces = page.getByTestId('chessboard').locator('use[href*="#wk"]')
+  await expect(pieces.first()).toHaveAttribute('href', /chibi-pieces/)
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await expect(page.getByLabel('Piece set')).toHaveValue('chibi')
+})
