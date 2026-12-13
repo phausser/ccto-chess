@@ -31,6 +31,7 @@ import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
 import customPiecesUrl from './assets/ccto-pieces.svg?url'
 
 const boardElement = ref<HTMLElement | null>(null)
+const boardReady = ref(false)
 const game = new Chess()
 const fen = ref(game.fen())
 const orientation = ref<'w' | 'b'>('w')
@@ -89,6 +90,8 @@ const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
 const hapticsEnabled = ref(false)
 const undoStack = ref<UndoSnapshot[]>([])
+let customPiecesPreload: Promise<void> | null = null
+let boardGeneration = 0
 const playerMoveCount = computed(
   () =>
     moves.value.filter(({ move }) => move.color === humanColor.value).length,
@@ -326,7 +329,7 @@ function setMarkerStyle(style: MarkerStyle) {
 function setPieceSet(nextPieceSet: PieceSet) {
   pieceSet.value = nextPieceSet
   persistState()
-  recreateBoard()
+  void recreateBoard()
 }
 
 function setBoardTheme(theme: BoardTheme) {
@@ -764,19 +767,49 @@ function createBoard() {
   syncMoveInput()
 }
 
-function recreateBoard() {
+function preloadCustomPieces() {
+  if (pieceSet.value !== 'custom') return Promise.resolve()
+  if (!customPiecesPreload) {
+    customPiecesPreload = fetch(customPiecesUrl, { cache: 'force-cache' })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Could not load custom pieces (${response.status}).`)
+        }
+        await response.text()
+      })
+      .catch((error) => {
+        customPiecesPreload = null
+        throw error
+      })
+  }
+  return customPiecesPreload
+}
+
+async function recreateBoard() {
+  const generation = ++boardGeneration
+  boardReady.value = false
   board?.destroy()
   board = null
+
+  try {
+    await preloadCustomPieces()
+  } catch (error) {
+    console.error('Could not preload the custom piece sprite.', error)
+  }
+
+  if (generation !== boardGeneration) return
   createBoard()
+  boardReady.value = true
   redrawActiveCct()
 }
 
 onMounted(() => {
   restoreSavedState()
-  createBoard()
-  if (!isFinished() && game.turn() !== humanColor.value) {
-    void requestEngineMove()
-  }
+  void recreateBoard().then(() => {
+    if (!isFinished() && game.turn() !== humanColor.value) {
+      void requestEngineMove()
+    }
+  })
 })
 
 onBeforeUnmount(() => {
@@ -876,8 +909,10 @@ onBeforeUnmount(() => {
             <div class="min-w-0">
               <div
                 ref="boardElement"
+                :class="{ 'opacity-0': !boardReady }"
                 class="chessboard w-full"
                 data-testid="chessboard"
+                :aria-busy="!boardReady"
               />
               <div
                 class="mt-3 grid grid-cols-4 gap-2"

@@ -184,6 +184,10 @@ test('persists board theme, custom pieces, and haptic settings', async ({
   await expect(
     page.getByTestId('chessboard').locator('use').first(),
   ).toHaveAttribute('href', /ccto-pieces/)
+  await expect(page.getByTestId('chessboard')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  )
 })
 
 test('undoes a complete player and engine turn', async ({ page }) => {
