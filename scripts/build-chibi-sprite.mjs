@@ -30,8 +30,14 @@ const PROPS = [
   'fill-opacity',
 ]
 // Piece artwork spans roughly x -8..208, y -45..308 in source units.
-const S = 100 / 353
-const TRANSFORM = `translate(${(50 - 100 * S).toFixed(2)} ${(45 * S).toFixed(2)}) scale(${S.toFixed(5)})`
+// Fit the artwork between y = TOP and y = BOTTOM of the 100x100 tile (leaving a
+// gap below the base) and widen it by WIDEN for chunkier bodies on the board.
+const TOP = 3
+const BOTTOM = 91
+const WIDEN = 1.3
+const SY = (BOTTOM - TOP) / 353
+const SX = SY * WIDEN
+const TRANSFORM = `translate(${(50 - 100 * SX).toFixed(2)} ${(TOP + 45 * SY).toFixed(2)}) scale(${SX.toFixed(5)} ${SY.toFixed(5)})`
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
