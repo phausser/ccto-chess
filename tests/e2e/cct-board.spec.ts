@@ -64,12 +64,13 @@ test('switches CCTO candidates from circles to movement arrows', async ({
     .click()
   await page.getByRole('button', { name: 'Optimize candidates' }).click()
 
-  expect(
-    await page
-      .getByTestId('chessboard')
-      .locator('g.arrow[class*="arrow-ccto-"]')
-      .count(),
-  ).toBeGreaterThan(0)
+  const arrows = page
+    .getByTestId('chessboard')
+    .locator('g.arrow[class*="arrow-ccto-"]')
+  expect(await arrows.count()).toBeGreaterThan(0)
+  const arrowHeads = arrows.locator('.arrow-head use')
+  expect(await arrowHeads.count()).toBeGreaterThan(0)
+  await expect(arrowHeads.first()).toHaveCSS('fill', 'rgb(34, 197, 94)')
 })
 
 test('toggles CCTO categories independently', async ({ page }) => {

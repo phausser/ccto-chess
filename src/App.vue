@@ -91,7 +91,8 @@ const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
 const hapticsEnabled = ref(false)
 const undoStack = ref<UndoSnapshot[]>([])
-const pieceSpritePreloads: Record<'custom' | 'chibi', Promise<void> | null> = {
+const pieceSpritePreloads: Record<PieceSet, Promise<void> | null> = {
+  standard: null,
   custom: null,
   chibi: null,
 }
@@ -765,7 +766,7 @@ function createBoard() {
               : standardPiecesUrl,
         tileSize: pieceSet.value === 'standard' ? 40 : 100,
       },
-      animationDuration: 220,
+      animationDuration: 0,
     },
     extensions: [
       {
@@ -781,10 +782,13 @@ function createBoard() {
 }
 
 function preloadPieceSprite() {
-  if (pieceSet.value === 'standard') return Promise.resolve()
-
   const spriteType = pieceSet.value
-  const spriteUrl = spriteType === 'custom' ? customPiecesUrl : chibiPiecesUrl
+  const spriteUrl =
+    spriteType === 'standard'
+      ? standardPiecesUrl
+      : spriteType === 'custom'
+        ? customPiecesUrl
+        : chibiPiecesUrl
   if (!pieceSpritePreloads[spriteType]) {
     pieceSpritePreloads[spriteType] = fetch(spriteUrl, { cache: 'force-cache' })
       .then(async (response) => {

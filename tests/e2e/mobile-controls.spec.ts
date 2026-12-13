@@ -37,6 +37,34 @@ test('opens settings and keeps the CCTO toolbar below the board', async ({
   ).toHaveCount(0)
 })
 
+test('prevents browser zoom on mobile and keeps pieces stable after reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+    'content',
+    /user-scalable=no/,
+  )
+  await expect(page.getByTestId('chessboard')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  )
+  await expect(
+    page.getByTestId('chessboard').locator('[data-piece]'),
+  ).toHaveCount(32)
+
+  await page.reload()
+  await expect(page.getByTestId('chessboard')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  )
+  await expect(
+    page.getByTestId('chessboard').locator('[data-piece]'),
+  ).toHaveCount(32)
+})
+
 test('confirms resignation before ending the game', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

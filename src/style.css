@@ -20,6 +20,7 @@
 body {
   margin: 0;
   min-width: 320px;
+  touch-action: manipulation;
 }
 
 @media (min-width: 768px) {
@@ -55,10 +56,18 @@ body {
   stroke: #ef4444;
 }
 
+.cm-chessboard .arrow-ccto-checks .arrow-head use {
+  fill: #ef4444;
+}
+
 .cm-chessboard .arrow-ccto-captures .arrow-head,
 .cm-chessboard .arrow-ccto-captures .arrow-line {
   fill: #f97316;
   stroke: #f97316;
+}
+
+.cm-chessboard .arrow-ccto-captures .arrow-head use {
+  fill: #f97316;
 }
 
 .cm-chessboard .arrow-ccto-threats .arrow-head,
@@ -67,8 +76,16 @@ body {
   stroke: #facc15;
 }
 
+.cm-chessboard .arrow-ccto-threats .arrow-head use {
+  fill: #facc15;
+}
+
 .cm-chessboard .arrow-ccto-optimizations .arrow-head,
 .cm-chessboard .arrow-ccto-optimizations .arrow-line {
   fill: #22c55e;
   stroke: #22c55e;
+}
+
+.cm-chessboard .arrow-ccto-optimizations .arrow-head use {
+  fill: #22c55e;
 }
