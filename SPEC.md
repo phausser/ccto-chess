@@ -101,7 +101,8 @@ that piece's legal mobility or moves an attacked piece to a safer square.
   - `T` Threats (yellow)
   - `O` Optimize (green)
   - `*` All candidates
-- Show category-colored dots/circles on matching destination squares.
+- Show category-colored dots/circles on matching destination squares: red for
+  Checks, orange for Captures, yellow for Threats, and green for Optimize.
 - Put general actions and settings in a hamburger menu:
   - New Game
   - Flip board

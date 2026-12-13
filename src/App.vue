@@ -38,15 +38,32 @@ const engineState = ref<'idle' | 'thinking' | 'error'>('idle')
 const engineError = ref('')
 const evaluation = ref<EngineEvaluation | null>(null)
 const isEngineThinking = ref(false)
-const controlsOpen = ref(false)
+const menuOpen = ref(false)
 const resigned = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
-const activeCct = ref<
-  'checks' | 'captures' | 'threats' | 'optimizations' | null
->(null)
 type CctoMode = 'off' | 'hints' | 'training'
+type CctType = 'checks' | 'captures' | 'threats' | 'optimizations' | 'all'
+type UndoSnapshot = {
+  fen: string
+  moves: Move[]
+  orientation: 'w' | 'b'
+}
+type PersistedState = {
+  fen: string
+  moves: Move[]
+  orientation: 'w' | 'b'
+  humanColor: 'w' | 'b'
+  elo: number
+  cctoMode: CctoMode
+  resigned: boolean
+  undoStack: UndoSnapshot[]
+}
+
+const STORAGE_KEY = 'ccto-chess-state'
+const activeCct = ref<CctType | null>(null)
 const cctoMode = ref<CctoMode>('hints')
+const undoStack = ref<UndoSnapshot[]>([])
 const trainingChecklist = ref({
   checks: false,
   captures: false,
@@ -72,30 +89,132 @@ const evaluationPercent = computed(() => {
   return Math.max(5, Math.min(95, 50 + centipawns / 10))
 })
 
-const cctOptions = {
-  checks: {
-    label: 'Checks',
-    marker: MARKER_TYPE.frameDanger,
-  },
-  captures: {
-    label: 'Captures',
-    marker: MARKER_TYPE.circleDangerFilled,
-  },
-  threats: {
-    label: 'Threats',
-    marker: MARKER_TYPE.circleWarning,
-  },
+const markerTypes = {
+  checks: { class: 'marker-circle-ccto-checks', slice: 'markerCircle' },
+  captures: { class: 'marker-circle-ccto-captures', slice: 'markerCircle' },
+  threats: { class: 'marker-circle-ccto-threats', slice: 'markerCircle' },
   optimizations: {
-    label: 'Optimize',
-    marker: MARKER_TYPE.frame,
+    class: 'marker-circle-ccto-optimizations',
+    slice: 'markerCircle',
   },
 } as const
+
+const cctOptions = {
+  checks: {
+    shortLabel: 'C',
+    label: 'Checks',
+    color: 'red',
+    marker: markerTypes.checks,
+  },
+  captures: {
+    shortLabel: 'C',
+    label: 'Captures',
+    color: 'orange',
+    marker: markerTypes.captures,
+  },
+  threats: {
+    shortLabel: 'T',
+    label: 'Threats',
+    color: 'yellow',
+    marker: markerTypes.threats,
+  },
+  optimizations: {
+    shortLabel: 'O',
+    label: 'Optimize',
+    color: 'green',
+    marker: markerTypes.optimizations,
+  },
+  all: {
+    shortLabel: '*',
+    label: 'All',
+    color: 'white',
+  },
+} as const
+
+function createSnapshot(): UndoSnapshot {
+  return {
+    fen: game.fen(),
+    moves: moves.value.map((move) => ({ ...move })),
+    orientation: orientation.value,
+  }
+}
+
+function persistState() {
+  if (typeof window === 'undefined') return
+
+  const state: PersistedState = {
+    fen: game.fen(),
+    moves: moves.value,
+    orientation: orientation.value,
+    humanColor: humanColor.value,
+    elo: elo.value,
+    cctoMode: cctoMode.value,
+    resigned: resigned.value,
+    undoStack: undoStack.value,
+  }
+
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch (error) {
+    console.error('Could not save the game state.', error)
+  }
+}
+
+function restoreSavedState() {
+  if (typeof window === 'undefined') return
+
+  let rawState: string | null
+  try {
+    rawState = window.localStorage.getItem(STORAGE_KEY)
+  } catch (error) {
+    console.error('Could not read the saved game state.', error)
+    return
+  }
+  if (!rawState) return
+
+  try {
+    const saved = JSON.parse(rawState) as Partial<PersistedState>
+    if (typeof saved.fen !== 'string') throw new Error('Invalid saved FEN.')
+
+    game.load(saved.fen)
+    if (Array.isArray(saved.moves)) moves.value = saved.moves
+    if (saved.orientation === 'w' || saved.orientation === 'b') {
+      orientation.value = saved.orientation
+    }
+    if (saved.humanColor === 'w' || saved.humanColor === 'b') {
+      humanColor.value = saved.humanColor
+    }
+    if (typeof saved.elo === 'number') elo.value = saved.elo
+    if (
+      saved.cctoMode === 'off' ||
+      saved.cctoMode === 'hints' ||
+      saved.cctoMode === 'training'
+    ) {
+      cctoMode.value = saved.cctoMode
+    }
+    resigned.value = saved.resigned === true
+    if (Array.isArray(saved.undoStack)) undoStack.value = saved.undoStack
+  } catch (error) {
+    console.error('Could not restore the saved game state.', error)
+    window.localStorage.removeItem(STORAGE_KEY)
+  }
+}
 
 function clearCctMarkers() {
   board?.removeMarkers()
 }
 
-function showCct(type: keyof typeof cctOptions) {
+function movesForCct(type: Exclude<CctType, 'all'>) {
+  return type === 'checks'
+    ? getChecks(game)
+    : type === 'captures'
+      ? getCaptures(game)
+      : type === 'threats'
+        ? getThreats(game).map(({ move }) => move)
+        : getOptimizations(game).map(({ move }) => move)
+}
+
+function showCct(type: CctType) {
   if (!board || cctoMode.value === 'off') return
 
   if (activeCct.value === type) {
@@ -106,18 +225,15 @@ function showCct(type: keyof typeof cctOptions) {
 
   activeCct.value = type
   clearCctMarkers()
-  const option = cctOptions[type]
-  const moves =
-    type === 'checks'
-      ? getChecks(game)
-      : type === 'captures'
-        ? getCaptures(game)
-        : type === 'threats'
-          ? getThreats(game).map(({ move }) => move)
-          : getOptimizations(game).map(({ move }) => move)
 
-  for (const move of moves) {
-    board.addMarker(option.marker, move.to)
+  const types =
+    type === 'all'
+      ? (['checks', 'captures', 'threats', 'optimizations'] as const)
+      : [type]
+  for (const candidateType of types) {
+    for (const move of movesForCct(candidateType)) {
+      board.addMarker(cctOptions[candidateType].marker, move.to)
+    }
   }
 }
 
@@ -139,15 +255,16 @@ function setCctoMode(mode: CctoMode) {
   cctoMode.value = mode
   clearCct()
   resetTrainingChecklist()
+  persistState()
 }
 
 function isFinished() {
   return resigned.value || game.isGameOver()
 }
 
-function updatePosition() {
+function updatePosition(preserveMoves = false) {
   fen.value = game.fen()
-  moves.value = game.history({ verbose: true })
+  if (!preserveMoves) moves.value = game.history({ verbose: true })
   resetTrainingChecklist()
   gameOver.value = isFinished()
   gameResult.value = resigned.value
@@ -168,6 +285,7 @@ function updatePosition() {
     : game.inCheck()
       ? `${game.turn() === 'w' ? 'White' : 'Black'} is in check`
       : `${game.turn() === 'w' ? 'White' : 'Black'} to move`
+  persistState()
   if (activeCct.value) showCct(activeCct.value)
 }
 
@@ -225,12 +343,14 @@ function handleMoveInput(event: {
     return false
   }
 
+  const snapshot = createSnapshot()
   const move = game.move({
     from: event.squareFrom as Square,
     to: event.squareTo as Square,
   })
 
   if (move) {
+    undoStack.value.push(snapshot)
     finishHumanMove()
     return true
   }
@@ -250,6 +370,7 @@ function handleMoveInput(event: {
     (result: { type: string; piece?: string }) => {
       if (result.type !== PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) return
       if (!result.piece) return
+      undoStack.value.push(snapshot)
       game.move({
         from: event.squareFrom as Square,
         to: event.squareTo as Square,
@@ -278,6 +399,13 @@ async function requestEngineMove() {
   syncMoveInput()
 
   try {
+    if (
+      undoStack.value.length === 0 ||
+      undoStack.value.at(-1)?.fen === game.fen()
+    ) {
+      undoStack.value.push(createSnapshot())
+      persistState()
+    }
     const sideToMove = game.turn()
     const bestMove = await engine.getBestMove(
       game.fen(),
@@ -318,6 +446,7 @@ function resetGame() {
   engineError.value = ''
   evaluation.value = null
   resigned.value = false
+  undoStack.value = []
   game.reset()
   activeCct.value = null
   clearCctMarkers()
@@ -347,14 +476,47 @@ function flipBoard() {
     orientation.value === 'w' ? COLOR.white : COLOR.black,
     true,
   )
+  persistState()
+}
+
+function undoGame() {
+  if (isEngineThinking.value || undoStack.value.length === 0) return
+
+  engine.stop()
+  isEngineThinking.value = false
+  engineState.value = 'idle'
+  engineError.value = ''
+  evaluation.value = null
+  resigned.value = false
+
+  const snapshot = undoStack.value.pop()
+  if (!snapshot) return
+
+  game.load(snapshot.fen)
+  moves.value = snapshot.moves
+  orientation.value = snapshot.orientation
+  activeCct.value = null
+  clearCctMarkers()
+  updatePosition(true)
+  void board?.setOrientation(
+    orientation.value === 'w' ? COLOR.white : COLOR.black,
+    true,
+  )
+  void board?.setPosition(game.fen(), true)
+  syncMoveInput()
+  persistState()
+  if (!isFinished() && game.turn() !== humanColor.value) {
+    void requestEngineMove()
+  }
 }
 
 onMounted(() => {
   if (!boardElement.value) return
 
+  restoreSavedState()
   board = new Chessboard(boardElement.value, {
     position: game.fen(),
-    orientation: COLOR.white,
+    orientation: orientation.value === 'w' ? COLOR.white : COLOR.black,
     assetsUrl: '',
     style: {
       borderType: BORDER_TYPE.none,
@@ -369,8 +531,11 @@ onMounted(() => {
       { class: PromotionDialog, props: { language: 'en' } },
     ],
   })
-  updatePosition()
+  updatePosition(true)
   syncMoveInput()
+  if (!isFinished() && game.turn() !== humanColor.value) {
+    void requestEngineMove()
+  }
 })
 
 onBeforeUnmount(() => {
@@ -383,8 +548,24 @@ onBeforeUnmount(() => {
 <template>
   <main class="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-8">
     <section class="mx-auto flex max-w-6xl flex-col gap-6">
-      <div class="grid items-start gap-6 md:grid-cols-[minmax(0,42rem)_18rem]">
+      <div class="grid items-start gap-6">
         <div class="rounded-3xl bg-slate-800 p-3 shadow-2xl sm:p-5">
+          <div class="mb-3 flex justify-end">
+            <button
+              class="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold transition hover:bg-slate-700"
+              type="button"
+              aria-label="Open menu"
+              :aria-expanded="menuOpen"
+              @click="menuOpen = true"
+            >
+              <span class="grid gap-1" aria-hidden="true">
+                <span class="block h-0.5 w-5 bg-slate-200" />
+                <span class="block h-0.5 w-5 bg-slate-200" />
+                <span class="block h-0.5 w-5 bg-slate-200" />
+              </span>
+              <span>Menu</span>
+            </button>
+          </div>
           <div
             class="mb-3 flex items-center gap-3 text-xs font-semibold text-slate-300"
             data-testid="evaluation-bar"
@@ -413,12 +594,46 @@ onBeforeUnmount(() => {
             class="chessboard w-full"
             data-testid="chessboard"
           />
+          <div class="mt-3 grid grid-cols-5 gap-2" data-testid="ccto-toolbar">
+            <button
+              v-for="(option, type) in cctOptions"
+              :key="type"
+              class="min-h-11 rounded-xl border px-1 py-2 text-xs font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-40"
+              :class="
+                type === 'checks'
+                  ? 'border-red-500/70 text-red-300 hover:bg-red-950/40'
+                  : type === 'captures'
+                    ? 'border-orange-500/70 text-orange-300 hover:bg-orange-950/40'
+                    : type === 'threats'
+                      ? 'border-yellow-400/70 text-yellow-200 hover:bg-yellow-950/40'
+                      : type === 'optimizations'
+                        ? 'border-green-500/70 text-green-300 hover:bg-green-950/40'
+                        : 'border-slate-300/70 text-slate-100 hover:bg-slate-700'
+              "
+              type="button"
+              :aria-label="`${option.label} candidates`"
+              :aria-pressed="activeCct === type"
+              :disabled="cctoMode === 'off' || gameOver"
+              @click="showCct(type)"
+            >
+              {{ option.shortLabel }}
+            </button>
+          </div>
         </div>
 
+        <button
+          v-if="menuOpen"
+          class="fixed inset-0 z-30 bg-black/50"
+          type="button"
+          aria-label="Close menu"
+          @click="menuOpen = false"
+        />
         <aside
-          class="fixed inset-x-0 bottom-0 z-30 max-h-[92vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl transition-transform sm:p-5 md:static md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-3xl md:shadow-none"
+          class="fixed inset-x-0 bottom-0 z-40 max-h-[92vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl transition-transform sm:p-5 md:inset-y-0 md:left-auto md:right-0 md:bottom-auto md:h-full md:max-h-screen md:w-80 md:translate-y-0 md:rounded-l-3xl md:rounded-r-none"
           :class="
-            controlsOpen ? 'translate-y-0' : 'translate-y-[calc(100%-4.75rem)]'
+            menuOpen
+              ? 'translate-y-0 md:translate-x-0'
+              : 'pointer-events-none translate-y-full md:translate-x-full'
           "
           data-testid="controls-panel"
         >
@@ -432,12 +647,12 @@ onBeforeUnmount(() => {
               {{ orientation === 'w' ? 'White' : 'Black' }} side
             </span>
             <button
-              class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold md:hidden"
+              class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold"
               type="button"
-              :aria-expanded="controlsOpen"
-              @click="controlsOpen = !controlsOpen"
+              aria-label="Close menu"
+              @click="menuOpen = false"
             >
-              {{ controlsOpen ? 'Close' : 'Open' }}
+              Close
             </button>
           </div>
 
@@ -479,49 +694,23 @@ onBeforeUnmount(() => {
             >
               Flip board
             </button>
-          </div>
-          <button
-            v-if="!gameOver"
-            class="mt-3 min-h-10 w-full rounded-xl border border-red-900 px-4 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60"
-            type="button"
-            :disabled="isEngineThinking"
-            @click="resignGame"
-          >
-            Resign
-          </button>
-
-          <div
-            v-if="cctoMode !== 'off'"
-            class="mt-5 border-t border-slate-800 pt-4"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <h3 class="font-semibold">CCTO scan</h3>
-              <button
-                v-if="activeCct"
-                class="text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline"
-                type="button"
-                @click="clearCct"
-              >
-                Clear
-              </button>
-            </div>
-            <div class="mt-2 grid grid-cols-4 gap-2">
-              <button
-                v-for="(option, type) in cctOptions"
-                :key="type"
-                class="min-h-11 rounded-xl border px-1 py-2 text-[0.75rem] font-semibold leading-tight transition sm:px-2"
-                :class="
-                  activeCct === type
-                    ? 'border-sky-400 bg-sky-400/15 text-sky-200'
-                    : 'border-slate-700 hover:bg-slate-800'
-                "
-                type="button"
-                :aria-pressed="activeCct === type"
-                @click="showCct(type)"
-              >
-                {{ option.label }}
-              </button>
-            </div>
+            <button
+              class="min-h-12 rounded-xl border border-slate-700 px-4 py-3 font-semibold transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              type="button"
+              :disabled="isEngineThinking || undoStack.length === 0"
+              @click="undoGame"
+            >
+              Undo
+            </button>
+            <button
+              v-if="!gameOver"
+              class="min-h-12 rounded-xl border border-red-900 px-4 py-3 font-semibold text-red-200 transition hover:bg-red-950/60 disabled:cursor-not-allowed disabled:opacity-40"
+              type="button"
+              :disabled="isEngineThinking"
+              @click="resignGame"
+            >
+              Resign
+            </button>
           </div>
 
           <div class="mt-5 border-t border-slate-800 pt-4">
@@ -595,6 +784,7 @@ onBeforeUnmount(() => {
                 v-model.number="elo"
                 class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
                 :disabled="isEngineThinking"
+                @change="persistState"
               >
                 <option :value="1200">1200</option>
                 <option :value="1400">1400</option>

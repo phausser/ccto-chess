@@ -42,18 +42,24 @@ technical decision changes, update the relevant document in the same change.
 - Keep the playing experience uncluttered
 - Prefer a bottom sheet or collapsible panel for controls on mobile
 - Use FEN as the source of truth for the current chess position
+- Persist the current game and relevant settings in `localStorage`
+- Keep general actions in the hamburger menu; keep the compact CCTO toolbar
+  directly below the board
 
 ## CCTO behavior
 
 The assistant must distinguish between:
 
 - Checks: legal moves that give check
-- Captures: legal moves that capture an enemy piece
+- Captures: all legal moves that capture an enemy piece
 - Threats: quiet moves that attack an unprotected piece, attack a
   higher-value piece with a lower-value piece, or create a meaningful
   double attack/fork
+- Optimize: quiet non-pawn moves that improve mobility or escape an attack
 - Training mode should be able to show the complete set of available CCTO
   candidate moves for the current position, with each category distinguishable.
+- CCTO destination markers use category colors: red Checks, orange Captures,
+  yellow Threats, and green Optimize.
 
 Do not classify every quiet developing move as a threat. Threat detection
 should remain tactically meaningful and should be tested with concrete
@@ -70,11 +76,14 @@ positions.
 - Add an automated test immediately for every new GUI feature and GUI bug fix
   so the changed behavior is directly verified.
 - Add focused tests for new chess behavior and edge cases.
+- Persist and restore FEN, move history, settings, and undo snapshots safely.
+- Undo the latest complete human/engine turn pair, not only one engine ply.
 - Do not add a backend, online multiplayer, accounts, or other v1
   out-of-scope functionality without updating `SPEC.md`.
 - Keep changes surgical and avoid unrelated refactors.
 
 ## Current status
 
-The repository contains the Vite/Vue/TypeScript foundation and a playable local
-chessboard backed by chess.js. The next planned step is Stockfish integration.
+The repository contains a playable Vue/TypeScript chess trainer with Stockfish
+integration, CCTO analysis, a hamburger menu, a board-adjacent colored CCTO
+toolbar, automatic local-storage restore, and complete-turn undo.

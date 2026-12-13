@@ -96,7 +96,7 @@ playable local chess experience on mobile.
 ## Phase 7: Fast Mobile Interaction and Persistence
 
 - [x] Decide and document the exact Capture candidate rule: all legal captures
-- [ ] Move general actions and settings into a hamburger menu:
+- [x] Move general actions and settings into a hamburger menu:
   - New game
   - Flip board
   - Undo
@@ -104,23 +104,23 @@ playable local chess experience on mobile.
   - Play as
   - Engine Elo
   - CCTO mode
-- [ ] Keep the CCTO toolbar outside the hamburger menu directly below the board:
+- [x] Keep the CCTO toolbar outside the hamburger menu directly below the board:
   - `C` Checks (red)
   - `C` Captures (orange)
   - `T` Threats (yellow)
   - `O` Optimize (green)
   - `*` All candidates
-- [ ] Replace the current marker presentation with category-colored dots/circles
+- [x] Replace the current marker presentation with category-colored dots/circles
       on the relevant destination squares.
-- [ ] Persist the playable game state in `localStorage`:
+- [x] Persist the playable game state in `localStorage`:
   - FEN and move history
   - player side and board orientation
   - engine Elo and CCTO mode
   - restore the saved game safely on reload
-- [ ] Add Undo to the hamburger menu:
+- [x] Add Undo to the hamburger menu:
   - undo the last complete human/engine turn pair
   - restore the matching FEN, move list, and CCTO state
-- [ ] Add focused unit and GUI tests for each new behavior.
+- [x] Add focused unit and GUI tests for each new behavior.
 
 ### Phase 7 decisions
 

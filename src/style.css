@@ -21,3 +21,31 @@ body {
   margin: 0;
   min-width: 320px;
 }
+
+.cm-chessboard .markers .marker.marker-circle-ccto-checks {
+  fill: #ef4444;
+  opacity: 0.8;
+  stroke: #ef4444;
+  stroke-width: 3px;
+}
+
+.cm-chessboard .markers .marker.marker-circle-ccto-captures {
+  fill: #f97316;
+  opacity: 0.8;
+  stroke: #f97316;
+  stroke-width: 3px;
+}
+
+.cm-chessboard .markers .marker.marker-circle-ccto-threats {
+  fill: #facc15;
+  opacity: 0.85;
+  stroke: #facc15;
+  stroke-width: 3px;
+}
+
+.cm-chessboard .markers .marker.marker-circle-ccto-optimizations {
+  fill: #22c55e;
+  opacity: 0.8;
+  stroke: #22c55e;
+  stroke-width: 3px;
+}
