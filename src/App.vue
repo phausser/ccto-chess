@@ -27,10 +27,10 @@ import 'cm-chessboard/assets/extensions/markers/markers.css'
 import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from './assets/ccto-markers.svg?url'
-import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
 import customPiecesUrl from './assets/ccto-pieces.svg?url'
 import chibiPiecesUrl from './assets/chibi-pieces.svg?url'
 
+const arrowsUrl = `${import.meta.env.BASE_URL}ccto-arrows.svg`
 const boardElement = ref<HTMLElement | null>(null)
 const boardReady = ref(false)
 const game = new Chess()

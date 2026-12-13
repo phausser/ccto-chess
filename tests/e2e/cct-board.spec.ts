@@ -70,6 +70,10 @@ test('switches CCTO candidates from circles to movement arrows', async ({
   expect(await arrows.count()).toBeGreaterThan(0)
   const arrowHeads = arrows.locator('.arrow-head use')
   expect(await arrowHeads.count()).toBeGreaterThan(0)
+  await expect(arrowHeads.first()).toHaveAttribute(
+    'href',
+    /ccto-arrows\.svg#arrowDefault/,
+  )
   await expect(arrowHeads.first()).toHaveCSS('fill', 'rgb(34, 197, 94)')
 })
 
