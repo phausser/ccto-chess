@@ -713,6 +713,58 @@ onBeforeUnmount(() => {
               {{ option.shortLabel }}
             </button>
           </div>
+          <section
+            class="mt-4 border-t border-slate-700/80 pt-4"
+            data-testid="game-info"
+            aria-label="Game information"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-sm font-semibold text-slate-200">{{ status }}</p>
+              <span
+                v-if="gameOver"
+                class="rounded-full bg-emerald-400/15 px-2 py-1 text-xs font-semibold text-emerald-300"
+                data-testid="game-result"
+                role="status"
+              >
+                {{ gameResult }}
+              </span>
+            </div>
+            <ol
+              class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300"
+              data-testid="move-list"
+            >
+              <li v-if="moves.length === 0" class="text-slate-500">
+                No moves yet
+              </li>
+              <li
+                v-for="(move, index) in moves"
+                :key="`${move.move.from}-${move.move.to}-${index}`"
+              >
+                <span class="mr-2 text-slate-500"
+                  >{{ Math.floor(index / 2) + 1
+                  }}{{ index % 2 ? '...' : '.' }}</span
+                >
+                <span>{{ move.move.san }}</span>
+                <span
+                  v-if="move.ccto"
+                  class="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950"
+                  :class="
+                    move.ccto === 'checks'
+                      ? 'bg-red-400'
+                      : move.ccto === 'captures'
+                        ? 'bg-orange-400'
+                        : move.ccto === 'threats'
+                          ? 'bg-yellow-300'
+                          : 'bg-green-400'
+                  "
+                  data-testid="move-ccto-tag"
+                  :title="cctOptions[move.ccto].label"
+                >
+                  {{ cctOptions[move.ccto].label }}
+                </span>
+              </li>
+            </ol>
+          </section>
         </div>
 
         <button
@@ -753,16 +805,11 @@ onBeforeUnmount(() => {
           <div
             v-if="gameOver"
             class="mt-5 rounded-2xl border border-emerald-800 bg-emerald-950/40 p-4"
-            data-testid="game-result"
-            role="status"
           >
             <p
               class="text-sm font-semibold uppercase tracking-wider text-emerald-300"
             >
               Game finished
-            </p>
-            <p class="mt-1 text-lg font-semibold text-emerald-100">
-              {{ gameResult }}
             </p>
             <button
               class="mt-4 min-h-12 w-full rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-emerald-300"
@@ -912,44 +959,6 @@ onBeforeUnmount(() => {
           >
             {{ engineError }}
           </p>
-
-          <div class="mt-6 border-t border-slate-800 pt-5">
-            <h3 class="font-semibold">Moves</h3>
-            <ol
-              class="mt-3 max-h-52 space-y-2 overflow-auto text-sm text-slate-300"
-            >
-              <li v-if="moves.length === 0" class="text-slate-500">
-                No moves yet
-              </li>
-              <li
-                v-for="(move, index) in moves"
-                :key="`${move.move.from}-${move.move.to}-${index}`"
-              >
-                <span class="mr-2 text-slate-500"
-                  >{{ Math.floor(index / 2) + 1
-                  }}{{ index % 2 ? '...' : '.' }}</span
-                >
-                {{ move.move.san }}
-                <span
-                  v-if="move.ccto"
-                  class="ml-1 inline-flex size-5 items-center justify-center rounded-full text-[10px] font-black text-slate-950"
-                  :class="
-                    move.ccto === 'checks'
-                      ? 'bg-red-400'
-                      : move.ccto === 'captures'
-                        ? 'bg-orange-400'
-                        : move.ccto === 'threats'
-                          ? 'bg-yellow-300'
-                          : 'bg-green-400'
-                  "
-                  data-testid="move-ccto-tag"
-                  :title="cctOptions[move.ccto].label"
-                >
-                  {{ cctOptions[move.ccto].shortLabel }}
-                </span>
-              </li>
-            </ol>
-          </div>
         </aside>
       </div>
     </section>

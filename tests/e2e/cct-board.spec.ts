@@ -113,3 +113,22 @@ test('tags the player move with its CCTO category', async ({ page }) => {
     'Optimize',
   )
 })
+
+test('shows moves and their CCTO tags below the board toolbar', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+
+  await board.locator('rect[data-square="b1"]').click()
+  await board.locator('rect[data-square="c3"]').click()
+
+  const toolbar = page.getByTestId('ccto-toolbar')
+  const gameInfo = page.getByTestId('game-info')
+
+  await expect(gameInfo).toContainText('Nc3')
+  await expect(gameInfo).toContainText('Optimize')
+  expect((await gameInfo.boundingBox())!.y).toBeGreaterThan(
+    (await toolbar.boundingBox())!.y,
+  )
+})
