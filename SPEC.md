@@ -45,13 +45,9 @@ Chess players (approx. 800–2000 Elo) who want to train the CCTO thinking habit
 
 ### 3. CCTO Assistant
 
-Three modes (user-selectable):
-
-| Mode         | Behavior                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------- |
-| **Off**      | No help                                                                                                 |
-| **Hints**    | Buttons or bottom sheet: “Checks”, “Captures”, “Threats”, “Optimize” – highlights relevant moves/pieces |
-| **Training** | Light guidance before the user moves (checklist or forced glance at CCT)                                |
+The v1 UI keeps CCTO hints directly available in the toolbar below the board:
+“Checks”, “Captures”, “Threats”, and “Optimize” highlight relevant
+moves/pieces. A separate training mode is not exposed.
 
 Captures include all legal captures in the current position. They are not
 filtered by the value of the captured piece; tactical value remains part of
@@ -68,10 +64,10 @@ A **Threat** is a quiet move (not a check and not a capture) that meets at least
 
 Threats should feel tactically meaningful, not just “any quiet developing move”.
 
-In **Training** mode, the user can request a complete view of all available
-CCTO candidate moves for the current position. Checks, captures, threats, and
-optimization candidates should be distinguishable on the board and in the
-controls, so the user can inspect the full CCTO scan before choosing a move.
+The user can request a complete view of all available CCTO candidate moves for
+the current position. Checks, captures, threats, and optimization candidates
+are distinguishable on the board and in the controls, so the user can inspect
+the full CCTO scan before choosing a move.
 
 **Optimize** candidates primarily improve a poorly placed own piece. In v1,
 this means a quiet move by a non-pawn piece that either significantly increases
@@ -86,11 +82,14 @@ that piece's legal mobility or moves an attacked piece to a safer square.
 ### 5. Game Flow
 
 1. User makes a move.
-2. (Optional) CCTO hint or training step.
+2. (Optional) CCTO hint scan.
 3. Engine calculates and plays.
 4. Repeat until game ends.
 5. User can resign, or the game ends by checkmate or draw.
 6. After game: result and a new-game action are shown.
+7. After game: the user can request a simple local review with an approximate
+   performance Elo, average centipawn loss, mistake counts, and a broad
+   tactical/positional style label. The estimate is not an official rating.
 
 ### 6. UI Layout (Mobile-First)
 
@@ -108,14 +107,12 @@ that piece's legal mobility or moves an attacked piece to a safer square.
   movement arrows in the menu.
 - After each player move, show its CCTO category as a colored tag in the move
   list when it matches a category.
-- Put general actions and settings in a hamburger menu:
-  - New Game
+- Put settings in a settings panel:
   - Flip board
-  - Undo
-  - Resign
   - Elo selector
-  - CCTO mode
-- Keep the move list compact and accessible from the menu.
+- Keep New Game, Undo, and Resign as visible actions above the board.
+- Keep the move list compact beside the board on larger screens and below the
+  toolbar on smaller screens.
 - On larger screens: board + side panel.
 - Large touch targets.
 - Minimal chrome while playing.

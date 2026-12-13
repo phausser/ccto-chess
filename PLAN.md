@@ -74,14 +74,11 @@ playable local chess experience on mobile.
 
 **Goal**: Threats feel tactically relevant.
 
-## Phase 5: CCTO Training Modes
+## Phase 5: CCTO Toolbar
 
-- [x] Mode selector: Off / Hints / Training
-- [x] Hints mode: easy access to CCT buttons
-- [x] Training mode: light checklist or forced glance before moving (keep it non-annoying on mobile)
-- [x] Training mode: allow displaying all available CCTO candidate positions
-      for the current position, with Checks, Captures, Threats, and Optimize
-      visually distinguishable
+- [x] Direct CCTO toolbar: easy access to Checks, Captures, Threats, and Optimize
+- [x] Keep the complete CCTO candidate view available without a separate
+      training mode
 
 ## Phase 6: Mobile-First Polish
 
@@ -96,15 +93,12 @@ playable local chess experience on mobile.
 ## Phase 7: Fast Mobile Interaction and Persistence
 
 - [x] Decide and document the exact Capture candidate rule: all legal captures
-- [x] Move general actions and settings into a hamburger menu:
-  - New game
+- [x] Move settings into a settings panel:
   - Flip board
-  - Undo
-  - Resign
   - Play as
   - Engine Elo
-  - CCTO mode
-- [x] Keep the CCTO toolbar outside the hamburger menu directly below the board:
+- [x] Keep New game, Undo, and Resign visible above the board
+- [x] Keep the CCTO toolbar directly below the board:
   - `C` Checks (red)
   - `C` Captures (orange)
   - `T` Threats (yellow)
@@ -117,9 +111,9 @@ playable local chess experience on mobile.
 - [x] Persist the playable game state in `localStorage`:
   - FEN and move history
   - player side and board orientation
-  - engine Elo and CCTO mode
+  - engine Elo and marker style
   - restore the saved game safely on reload
-- [x] Add Undo to the hamburger menu:
+- [x] Add Undo:
   - undo the last complete human/engine turn pair
   - restore the matching FEN, move list, and CCTO state
 - [x] Add focused unit and GUI tests for each new behavior.
@@ -132,7 +126,11 @@ playable local chess experience on mobile.
 
 ## Phase 8: Optional Enhancements
 
-- [ ] Simple post-game review
+- [x] Simple post-game review:
+  - [x] Analyze the player's moves with Stockfish on request
+  - [x] Show estimated performance Elo and average centipawn loss
+  - [x] Show inaccuracies, mistakes, blunders, and a broad style label
+  - [x] Mark the estimate as approximate rather than an official rating
 - [ ] PWA (installable, offline)
 - [ ] PGN export
 - [ ] Board themes

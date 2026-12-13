@@ -25,6 +25,8 @@ The application lets you:
 4. Request Checks, Captures, Threats, or Optimize candidates.
 5. Use the CCTO toolbar to practice the CCTO scan.
 6. Resign or start a new game after checkmate, a draw, or resignation.
+7. Request a post-game review with an approximate performance Elo and
+   move-quality statistics.
 
 ## Development
 

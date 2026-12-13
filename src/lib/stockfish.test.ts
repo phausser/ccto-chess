@@ -85,6 +85,41 @@ describe('StockfishEngine', () => {
     expect(evaluations).toEqual([34])
   })
 
+  it('returns the best move and final position evaluation', async () => {
+    const worker = new FakeWorker()
+    worker.postMessage.mockImplementation((command: string) => {
+      queueMicrotask(() => {
+        const response = command.startsWith('go ')
+          ? 'info depth 8 score cp 22 pv e2e4'
+          : command === 'uci'
+            ? 'uciok'
+            : command === 'isready'
+              ? 'readyok'
+              : null
+        if (response) {
+          worker.onmessage?.({ data: response } as MessageEvent<string>)
+        }
+        if (command.startsWith('go ')) {
+          worker.onmessage?.({ data: 'bestmove e2e4' } as MessageEvent<string>)
+        }
+      })
+    })
+    const engine = new StockfishEngine({
+      workerFactory: () => worker as unknown as Worker,
+    })
+
+    await expect(
+      engine.analyzePosition(
+        'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        1400,
+        100,
+      ),
+    ).resolves.toEqual({
+      bestMove: 'e2e4',
+      evaluation: { centipawns: 22 },
+    })
+  })
+
   it('terminates the worker when stopped', async () => {
     const worker = new FakeWorker()
     const engine = new StockfishEngine({

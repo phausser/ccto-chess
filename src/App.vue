@@ -14,6 +14,8 @@ import {
 } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { StockfishEngine } from './lib/stockfish'
 import type { EngineEvaluation } from './lib/stockfish'
+import { buildGameReview } from './lib/review'
+import type { GameReview, ReviewMoveInput } from './lib/review'
 import {
   getCaptures,
   getChecks,
@@ -41,6 +43,12 @@ const engineError = ref('')
 const evaluation = ref<EngineEvaluation | null>(null)
 const isEngineThinking = ref(false)
 const menuOpen = ref(false)
+const pendingAction = ref<'new' | 'resign' | null>(null)
+const reviewState = ref<'idle' | 'analyzing' | 'ready' | 'error'>('idle')
+const reviewProgress = ref(0)
+const reviewError = ref('')
+const gameReview = ref<GameReview | null>(null)
+const reviewToken = ref(0)
 const resigned = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
@@ -72,6 +80,10 @@ const moves = ref<MoveEntry[]>([])
 const activeCct = ref<Set<CctType>>(new Set())
 const markerStyle = ref<MarkerStyle>('circles')
 const undoStack = ref<UndoSnapshot[]>([])
+const playerMoveCount = computed(
+  () =>
+    moves.value.filter(({ move }) => move.color === humanColor.value).length,
+)
 const evaluationLabel = computed(() => {
   if (!evaluation.value) return '—'
   if (evaluation.value.mate !== undefined) {
@@ -285,6 +297,74 @@ function setMarkerStyle(style: MarkerStyle) {
   persistState()
 }
 
+function resetReview() {
+  reviewToken.value += 1
+  reviewState.value = 'idle'
+  reviewProgress.value = 0
+  reviewError.value = ''
+  gameReview.value = null
+}
+
+function evaluationInCentipawns(evaluation: EngineEvaluation | null) {
+  if (!evaluation) return null
+  if (evaluation.centipawns !== undefined) return evaluation.centipawns
+  if (evaluation.mate !== undefined) {
+    return evaluation.mate > 0 ? 10000 : -10000
+  }
+  return null
+}
+
+async function requestGameReview() {
+  if (!gameOver.value || reviewState.value === 'analyzing') return
+
+  const playerMoves = moves.value.filter(
+    ({ move }) => move.color === humanColor.value,
+  )
+  const reviewRun = ++reviewToken.value
+  reviewProgress.value = 0
+  reviewState.value = 'analyzing'
+  reviewError.value = ''
+  gameReview.value = null
+
+  try {
+    const inputs: ReviewMoveInput[] = []
+    for (const [index, entry] of playerMoves.entries()) {
+      const before = await engine.analyzePosition(
+        entry.move.before,
+        elo.value,
+        250,
+      )
+      const after = await engine.analyzePosition(
+        entry.move.after,
+        elo.value,
+        250,
+      )
+      if (reviewToken.value !== reviewRun) return
+
+      const bestScore = evaluationInCentipawns(before.evaluation)
+      const resultingScore = evaluationInCentipawns(after.evaluation)
+      const centipawnLoss =
+        bestScore === null || resultingScore === null
+          ? 0
+          : Math.max(0, bestScore + resultingScore)
+      inputs.push({
+        move: entry.move,
+        bestMove: before.bestMove,
+        centipawnLoss,
+      })
+      reviewProgress.value = index + 1
+    }
+
+    gameReview.value = buildGameReview(inputs, humanColor.value)
+    reviewState.value = 'ready'
+  } catch (error) {
+    if (reviewToken.value !== reviewRun) return
+    reviewState.value = 'error'
+    reviewError.value =
+      error instanceof Error ? error.message : 'Review unavailable'
+  }
+}
+
 function cctButtonClass(type: CctoTag) {
   const active = activeCct.value.has(type)
   if (type === 'checks') {
@@ -493,6 +573,7 @@ async function requestEngineMove() {
 }
 
 function resetGame() {
+  resetReview()
   engine.stop()
   isEngineThinking.value = false
   engineState.value = 'idle'
@@ -512,6 +593,26 @@ function resetGame() {
   void board?.setPosition(game.fen(), true)
   syncMoveInput()
   if (humanColor.value === 'b') void requestEngineMove()
+}
+
+function requestNewGame() {
+  if (isFinished()) {
+    resetGame()
+    return
+  }
+  pendingAction.value = 'new'
+}
+
+function requestResign() {
+  if (isFinished() || isEngineThinking.value) return
+  pendingAction.value = 'resign'
+}
+
+function confirmPendingAction() {
+  const action = pendingAction.value
+  pendingAction.value = null
+  if (action === 'new') resetGame()
+  if (action === 'resign') resignGame()
 }
 
 function resignGame() {
@@ -535,6 +636,7 @@ function flipBoard() {
 function undoGame() {
   if (isEngineThinking.value || undoStack.value.length === 0) return
 
+  resetReview()
   engine.stop()
   isEngineThinking.value = false
   engineState.value = 'idle'
@@ -593,6 +695,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  resetReview()
   engine.stop()
   board?.destroy()
   board = null
@@ -612,7 +715,7 @@ onBeforeUnmount(() => {
               <button
                 class="min-h-11 rounded-xl bg-sky-500 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
                 type="button"
-                @click="resetGame"
+                @click="requestNewGame"
               >
                 New
               </button>
@@ -629,7 +732,7 @@ onBeforeUnmount(() => {
                 class="min-h-11 rounded-xl border border-red-900 px-3 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60 disabled:cursor-not-allowed disabled:opacity-40"
                 type="button"
                 :disabled="isEngineThinking"
-                @click="resignGame"
+                @click="requestResign"
               >
                 Resign
               </button>
@@ -711,7 +814,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <section
-              class="mt-4 border-t border-slate-700/80 pt-4 lg:mt-0 lg:h-full lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
+              class="mt-4 border-t border-slate-700/80 pt-4 lg:mt-0 lg:min-h-full lg:self-stretch lg:rounded-2xl lg:bg-slate-900/30 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-4 lg:pr-3 lg:pb-4"
               data-testid="game-info"
               aria-label="Game information"
             >
@@ -725,6 +828,76 @@ onBeforeUnmount(() => {
                 >
                   {{ gameResult }}
                 </span>
+              </div>
+              <div
+                v-if="gameOver"
+                class="mt-4 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-3"
+                data-testid="post-game-review"
+              >
+                <button
+                  v-if="reviewState === 'idle'"
+                  class="min-h-11 w-full rounded-xl bg-sky-400 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-300"
+                  type="button"
+                  @click="requestGameReview"
+                >
+                  Review game
+                </button>
+                <p
+                  v-else-if="reviewState === 'analyzing'"
+                  class="text-sm text-sky-100"
+                  role="status"
+                >
+                  Analyzing player moves
+                  {{ reviewProgress }}/{{ playerMoveCount }}…
+                </p>
+                <p
+                  v-else-if="reviewState === 'error'"
+                  class="text-sm text-red-200"
+                  role="alert"
+                >
+                  {{ reviewError }}
+                </p>
+                <div v-else-if="gameReview" class="grid gap-3 text-sm">
+                  <div class="grid grid-cols-2 gap-2">
+                    <div class="rounded-xl bg-slate-900/70 p-2">
+                      <span class="block text-xs text-slate-400"
+                        >Estimated Elo</span
+                      >
+                      <strong class="text-lg text-sky-200">{{
+                        gameReview.estimatedElo
+                      }}</strong>
+                    </div>
+                    <div class="rounded-xl bg-slate-900/70 p-2">
+                      <span class="block text-xs text-slate-400">Style</span>
+                      <strong class="text-lg text-sky-200">{{
+                        gameReview.style
+                      }}</strong>
+                    </div>
+                  </div>
+                  <p class="text-slate-300">
+                    Average loss: {{ gameReview.averageCentipawnLoss }} cp
+                  </p>
+                  <p class="text-slate-300">
+                    Inaccuracies: {{ gameReview.inaccuracies }} · Mistakes:
+                    {{ gameReview.mistakes }} · Blunders:
+                    {{ gameReview.blunders }}
+                  </p>
+                  <ol
+                    v-if="gameReview.moves.length > 0"
+                    class="max-h-32 space-y-1 overflow-auto border-t border-sky-900/60 pt-2 text-slate-300"
+                  >
+                    <li
+                      v-for="(reviewMove, index) in gameReview.moves"
+                      :key="`${reviewMove.actualMove}-${index}`"
+                    >
+                      {{ reviewMove.san }}:
+                      <span class="font-semibold">{{ reviewMove.tag }}</span>
+                    </li>
+                  </ol>
+                  <p v-else class="text-slate-400">
+                    No player moves to analyze.
+                  </p>
+                </div>
               </div>
               <ol
                 class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300"
@@ -856,6 +1029,47 @@ onBeforeUnmount(() => {
             {{ engineError }}
           </p>
         </aside>
+        <div
+          v-if="pendingAction"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          data-testid="confirmation-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirmation-title"
+        >
+          <div class="w-full max-w-sm rounded-3xl bg-slate-900 p-5 shadow-2xl">
+            <h2 id="confirmation-title" class="text-xl font-semibold">
+              {{
+                pendingAction === 'new'
+                  ? 'Start a new game?'
+                  : 'Resign the game?'
+              }}
+            </h2>
+            <p class="mt-2 text-sm text-slate-300">
+              {{
+                pendingAction === 'new'
+                  ? 'The current game and its moves will be replaced.'
+                  : 'The engine will win by resignation.'
+              }}
+            </p>
+            <div class="mt-5 grid grid-cols-2 gap-3">
+              <button
+                class="min-h-12 rounded-xl border border-slate-700 px-4 py-3 font-semibold transition hover:bg-slate-800"
+                type="button"
+                @click="pendingAction = null"
+              >
+                Cancel
+              </button>
+              <button
+                class="min-h-12 rounded-xl bg-sky-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-sky-400"
+                type="button"
+                @click="confirmPendingAction"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>

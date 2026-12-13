@@ -37,18 +37,54 @@ test('opens settings and keeps the CCTO toolbar below the board', async ({
   ).toHaveCount(0)
 })
 
-test('shows a result and keeps actions above the board after resignation', async ({
+test('confirms resignation before ending the game', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'Resign' }).click()
+  await expect(page.getByTestId('confirmation-dialog')).toContainText(
+    'Resign the game?',
+  )
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('confirmation-dialog')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Resign' }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByTestId('game-result')).toContainText(
+    'Engine wins by resignation',
+  )
+  await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
+})
+
+test('confirms starting a new game while a game is active', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Resign' }).click()
-
-  await expect(page.getByTestId('game-result')).toContainText(
-    'Engine wins by resignation',
+  await page.getByRole('button', { name: 'New' }).click()
+  await expect(page.getByTestId('confirmation-dialog')).toContainText(
+    'Start a new game?',
   )
-  await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('confirmation-dialog')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'New' }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByTestId('move-list')).toContainText('No moves yet')
+})
+
+test('offers a post-game review', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'Resign' }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await page.getByRole('button', { name: 'Review game' }).click()
+
+  await expect(page.getByTestId('post-game-review')).toContainText(
+    'Estimated Elo',
+  )
 })
 
 test('does not expose training controls', async ({ page }) => {

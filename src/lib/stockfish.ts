@@ -8,6 +8,11 @@ export type EngineEvaluation = {
   mate?: number
 }
 
+export type EngineAnalysis = {
+  bestMove: string
+  evaluation: EngineEvaluation | null
+}
+
 export type StockfishEngineOptions = {
   workerFactory?: WorkerFactory
 }
@@ -59,6 +64,21 @@ export class StockfishEngine {
     moveTimeMs = 500,
     onEvaluation?: (evaluation: EngineEvaluation) => void,
   ): Promise<string> {
+    const analysis = await this.analyzePosition(
+      fen,
+      elo,
+      moveTimeMs,
+      onEvaluation,
+    )
+    return analysis.bestMove
+  }
+
+  async analyzePosition(
+    fen: string,
+    elo: number,
+    moveTimeMs = 500,
+    onEvaluation?: (evaluation: EngineEvaluation) => void,
+  ): Promise<EngineAnalysis> {
     await this.start()
 
     const worker = this.worker
@@ -74,24 +94,24 @@ export class StockfishEngine {
     worker.postMessage(`position fen ${fen}`)
     worker.postMessage(`go movetime ${moveTimeMs}`)
 
-    const bestMove = await this.waitFor(
+    let evaluation: EngineEvaluation | null = null
+    const bestMoveLine = await this.waitFor(
       (line) => line.startsWith('bestmove '),
       (line) => {
         const score = line.match(/\bscore (cp|mate) (-?\d+)/)
-        if (!score || !onEvaluation) return
+        if (!score) return
 
         const value = Number(score[2])
-        onEvaluation(
-          score[1] === 'cp' ? { centipawns: value } : { mate: value },
-        )
+        evaluation = score[1] === 'cp' ? { centipawns: value } : { mate: value }
+        onEvaluation?.(evaluation)
       },
     )
-    const move = bestMove.split(/\s+/)[1]
+    const move = bestMoveLine.split(/\s+/)[1]
     if (!move || move === '(none)') {
       throw new Error('Stockfish did not return a legal move.')
     }
 
-    return move
+    return { bestMove: move, evaluation }
   }
 
   stop(): void {
