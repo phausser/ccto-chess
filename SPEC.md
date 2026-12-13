@@ -100,7 +100,8 @@ that piece's legal mobility or moves an attacked piece to a safer square.
   - `C` Captures (orange)
   - `T` Threats (yellow)
   - `O` Optimize (green)
-  - `*` All candidates
+- Each CCTO button toggles independently so multiple categories can be shown at
+  once.
 - Show category-colored dots/circles on matching destination squares: red for
   Checks, orange for Captures, yellow for Threats, and green for Optimize.
 - Let the user choose between small colored destination circles and colored

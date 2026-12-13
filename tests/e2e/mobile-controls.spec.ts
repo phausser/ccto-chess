@@ -30,7 +30,7 @@ test('opens the hamburger menu and keeps the CCTO toolbar below the board', asyn
   ).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'All candidates' }),
-  ).toBeVisible()
+  ).toHaveCount(0)
 })
 
 test('shows a result and new-game action after resignation', async ({

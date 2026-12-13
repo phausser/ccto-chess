@@ -65,7 +65,7 @@ test('switches CCTO candidates from circles to movement arrows', async ({
     .getByTestId('controls-panel')
     .getByRole('button', { name: 'Close menu' })
     .click()
-  await page.getByRole('button', { name: 'All candidates' }).click()
+  await page.getByRole('button', { name: 'Optimize candidates' }).click()
 
   expect(
     await page
@@ -73,6 +73,21 @@ test('switches CCTO candidates from circles to movement arrows', async ({
       .locator('g.arrow[class*="arrow-ccto-"]')
       .count(),
   ).toBeGreaterThan(0)
+})
+
+test('toggles CCTO categories independently', async ({ page }) => {
+  await page.goto('/')
+  const checks = page.getByRole('button', { name: 'Checks candidates' })
+  const optimize = page.getByRole('button', { name: 'Optimize candidates' })
+
+  await checks.click()
+  await optimize.click()
+  await expect(checks).toHaveAttribute('aria-pressed', 'true')
+  await expect(optimize).toHaveAttribute('aria-pressed', 'true')
+
+  await checks.click()
+  await expect(checks).toHaveAttribute('aria-pressed', 'false')
+  await expect(optimize).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('fills the active CCTO button with its category color', async ({

@@ -109,7 +109,7 @@ playable local chess experience on mobile.
   - `C` Captures (orange)
   - `T` Threats (yellow)
   - `O` Optimize (green)
-  - `*` All candidates
+- Make each CCTO button independently toggleable.
 - [x] Replace the current marker presentation with category-colored dots/circles
       on the relevant destination squares.
 - [x] Allow choosing colored circles or movement arrows for CCTO candidates.

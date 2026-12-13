@@ -24,7 +24,7 @@ import 'cm-chessboard/assets/chessboard.css'
 import 'cm-chessboard/assets/extensions/markers/markers.css'
 import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
-import markersUrl from 'cm-chessboard/assets/extensions/markers/markers.svg?url'
+import markersUrl from './assets/ccto-markers.svg?url'
 import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
 
 const boardElement = ref<HTMLElement | null>(null)
@@ -45,9 +45,9 @@ const resigned = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
 type CctoMode = 'off' | 'hints' | 'training'
-type CctType = 'checks' | 'captures' | 'threats' | 'optimizations' | 'all'
+type CctoTag = 'checks' | 'captures' | 'threats' | 'optimizations'
+type CctType = CctoTag
 type MarkerStyle = 'circles' | 'arrows'
-type CctoTag = Exclude<CctType, 'all'>
 type MoveEntry = {
   move: Move
   ccto?: CctoTag
@@ -71,7 +71,7 @@ type PersistedState = {
 
 const STORAGE_KEY = 'ccto-chess-state'
 const moves = ref<MoveEntry[]>([])
-const activeCct = ref<CctType | null>(null)
+const activeCct = ref<Set<CctType>>(new Set())
 const cctoMode = ref<CctoMode>('hints')
 const markerStyle = ref<MarkerStyle>('circles')
 const undoStack = ref<UndoSnapshot[]>([])
@@ -103,22 +103,22 @@ const evaluationPercent = computed(() => {
 const markerTypes = {
   checks: {
     class: 'marker-dot-ccto-checks',
-    slice: 'markerDot',
+    slice: 'markerDotBottomRight',
     position: 'above',
   },
   captures: {
     class: 'marker-dot-ccto-captures',
-    slice: 'markerDot',
+    slice: 'markerDotBottomRight',
     position: 'above',
   },
   threats: {
     class: 'marker-dot-ccto-threats',
-    slice: 'markerDot',
+    slice: 'markerDotBottomRight',
     position: 'above',
   },
   optimizations: {
     class: 'marker-dot-ccto-optimizations',
-    slice: 'markerDot',
+    slice: 'markerDotBottomRight',
     position: 'above',
   },
 } as const
@@ -145,10 +145,6 @@ const cctOptions = {
   optimizations: {
     shortLabel: 'O',
     label: 'Optimize',
-  },
-  all: {
-    shortLabel: '*',
-    label: 'All',
   },
 } as const
 
@@ -269,27 +265,14 @@ function clearCctMarkers() {
   board?.removeArrows()
 }
 
-function movesForCct(type: Exclude<CctType, 'all'>) {
+function movesForCct(type: CctType) {
   return movesForCctOnPosition(game, type)
 }
 
-function showCct(type: CctType) {
+function redrawActiveCct() {
   if (!board || cctoMode.value === 'off') return
-
-  if (activeCct.value === type) {
-    activeCct.value = null
-    clearCctMarkers()
-    return
-  }
-
-  activeCct.value = type
   clearCctMarkers()
-
-  const types =
-    type === 'all'
-      ? (['checks', 'captures', 'threats', 'optimizations'] as const)
-      : [type]
-  for (const candidateType of types) {
+  for (const candidateType of activeCct.value) {
     for (const move of movesForCct(candidateType)) {
       if (markerStyle.value === 'circles') {
         board.addMarker(markerTypes[candidateType], move.to)
@@ -300,8 +283,19 @@ function showCct(type: CctType) {
   }
 }
 
+function showCct(type: CctType) {
+  const nextActive = new Set(activeCct.value)
+  if (nextActive.has(type)) {
+    nextActive.delete(type)
+  } else {
+    nextActive.add(type)
+  }
+  activeCct.value = nextActive
+  redrawActiveCct()
+}
+
 function clearCct() {
-  activeCct.value = null
+  activeCct.value = new Set()
   clearCctMarkers()
 }
 
@@ -323,13 +317,12 @@ function setCctoMode(mode: CctoMode) {
 
 function setMarkerStyle(style: MarkerStyle) {
   markerStyle.value = style
-  clearCctMarkers()
-  if (activeCct.value) showCct(activeCct.value)
+  redrawActiveCct()
   persistState()
 }
 
-function cctButtonClass(type: CctType) {
-  const active = activeCct.value === type
+function cctButtonClass(type: CctoTag) {
+  const active = activeCct.value.has(type)
   if (type === 'checks') {
     return active
       ? 'border-red-400 bg-red-500 text-white'
@@ -389,7 +382,7 @@ function updatePosition(preserveMoves = false, moveTag?: CctoTag) {
       ? `${game.turn() === 'w' ? 'White' : 'Black'} is in check`
       : `${game.turn() === 'w' ? 'White' : 'Black'} to move`
   persistState()
-  if (activeCct.value) showCct(activeCct.value)
+  if (activeCct.value.size > 0) redrawActiveCct()
 }
 
 function syncMoveInput() {
@@ -559,7 +552,7 @@ function resetGame() {
   resigned.value = false
   undoStack.value = []
   game.reset()
-  activeCct.value = null
+  activeCct.value = new Set()
   clearCctMarkers()
   orientation.value = humanColor.value
   updatePosition()
@@ -606,7 +599,7 @@ function undoGame() {
   game.load(snapshot.fen)
   moves.value = snapshot.moves
   orientation.value = snapshot.orientation
-  activeCct.value = null
+  activeCct.value = new Set()
   clearCctMarkers()
   updatePosition(true)
   void board?.setOrientation(
@@ -705,7 +698,7 @@ onBeforeUnmount(() => {
             class="chessboard w-full"
             data-testid="chessboard"
           />
-          <div class="mt-3 grid grid-cols-5 gap-2" data-testid="ccto-toolbar">
+          <div class="mt-3 grid grid-cols-4 gap-2" data-testid="ccto-toolbar">
             <button
               v-for="(option, type) in cctOptions"
               :key="type"
@@ -713,7 +706,7 @@ onBeforeUnmount(() => {
               :class="cctButtonClass(type)"
               type="button"
               :aria-label="`${option.label} candidates`"
-              :aria-pressed="activeCct === type"
+              :aria-pressed="activeCct.has(type)"
               :disabled="cctoMode === 'off' || gameOver"
               @click="showCct(type)"
             >
