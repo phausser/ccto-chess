@@ -124,8 +124,12 @@ that piece's legal mobility or moves an attacked piece to a safer square.
 - Engine strength roughly matches selected Elo.
 - Fully client-side (no backend).
 - Works well offline after first load.
+- Provide optional PWA installation support with a network-first offline
+  fallback.
 - Persist the current game and relevant settings in local storage and restore
   them automatically on reload.
+- Allow PGN export, board color themes, the supplied custom piece set, and
+  optional haptic feedback on supported mobile devices.
 - Undo restores the previous complete player/engine turn pair.
 
 ## Out of Scope (v1)

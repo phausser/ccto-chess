@@ -140,6 +140,43 @@ test('restores candidate display settings from local storage', async ({
   await expect(page.getByLabel('Candidate display')).toHaveValue('arrows')
 })
 
+test('exports the current game as PGN', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export PGN' }).click()
+  const download = await downloadPromise
+
+  expect(download.suggestedFilename()).toBe('ccto-chess-game.pgn')
+})
+
+test('persists board theme, custom pieces, and haptic settings', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await page.getByLabel('Board theme').selectOption('green')
+  await page.getByLabel('Piece set').selectOption('custom')
+  await page.getByLabel('Haptic feedback').check()
+
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('ccto-chess-state') ?? '{}'),
+  )
+  expect(saved.boardTheme).toBe('green')
+  expect(saved.pieceSet).toBe('custom')
+  expect(saved.hapticsEnabled).toBe(true)
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await expect(page.getByLabel('Board theme')).toHaveValue('green')
+  await expect(page.getByLabel('Piece set')).toHaveValue('custom')
+  await expect(page.getByLabel('Haptic feedback')).toBeChecked()
+  await expect(
+    page.getByTestId('chessboard').locator('.cm-chessboard'),
+  ).toHaveClass(/green/)
+})
+
 test('undoes a complete player and engine turn', async ({ page }) => {
   await page.goto('/')
   const board = page.getByTestId('chessboard')

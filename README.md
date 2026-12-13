@@ -27,6 +27,11 @@ The application lets you:
 6. Resign or start a new game after checkmate, a draw, or resignation.
 7. Request a post-game review with an approximate performance Elo and
    move-quality statistics.
+8. Export the current game as PGN, choose board and piece themes, and enable
+   optional haptic feedback.
+
+The production build includes a PWA manifest and network-first service worker
+for installability and offline use after the first load.
 
 ## Development
 

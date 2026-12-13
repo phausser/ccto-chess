@@ -131,10 +131,10 @@ playable local chess experience on mobile.
   - [x] Show estimated performance Elo and average centipawn loss
   - [x] Show inaccuracies, mistakes, blunders, and a broad style label
   - [x] Mark the estimate as approximate rather than an official rating
-- [ ] PWA (installable, offline)
-- [ ] PGN export
-- [ ] Board themes
-- [ ] Haptic feedback on mobile (optional)
+- [x] PWA (installable, offline)
+- [x] PGN export
+- [x] Board themes, including the supplied custom piece set
+- [x] Haptic feedback on mobile (optional)
 
 ## Recommended Order
 

@@ -28,6 +28,7 @@ import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from './assets/ccto-markers.svg?url'
 import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
+import customPiecesUrl from './assets/schach-pieces.svg?url'
 
 const boardElement = ref<HTMLElement | null>(null)
 const game = new Chess()
@@ -55,6 +56,8 @@ let board: Chessboard | null = null
 type CctoTag = 'checks' | 'captures' | 'threats' | 'optimizations'
 type CctType = CctoTag
 type MarkerStyle = 'circles' | 'arrows'
+type BoardTheme = 'default' | 'green' | 'blue' | 'chess-club'
+type PieceSet = 'standard' | 'custom'
 type MoveEntry = {
   move: Move
   ccto?: CctoTag
@@ -71,6 +74,9 @@ type PersistedState = {
   humanColor: 'w' | 'b'
   elo: number
   markerStyle: MarkerStyle
+  boardTheme: BoardTheme
+  pieceSet: PieceSet
+  hapticsEnabled: boolean
   resigned: boolean
   undoStack: UndoSnapshot[]
 }
@@ -79,6 +85,9 @@ const STORAGE_KEY = 'ccto-chess-state'
 const moves = ref<MoveEntry[]>([])
 const activeCct = ref<Set<CctType>>(new Set())
 const markerStyle = ref<MarkerStyle>('circles')
+const boardTheme = ref<BoardTheme>('default')
+const pieceSet = ref<PieceSet>('standard')
+const hapticsEnabled = ref(false)
 const undoStack = ref<UndoSnapshot[]>([])
 const playerMoveCount = computed(
   () =>
@@ -201,6 +210,9 @@ function persistState() {
     humanColor: humanColor.value,
     elo: elo.value,
     markerStyle: markerStyle.value,
+    boardTheme: boardTheme.value,
+    pieceSet: pieceSet.value,
+    hapticsEnabled: hapticsEnabled.value,
     resigned: resigned.value,
     undoStack: undoStack.value,
   }
@@ -243,6 +255,20 @@ function restoreSavedState() {
     if (typeof saved.elo === 'number') elo.value = saved.elo
     if (saved.markerStyle === 'circles' || saved.markerStyle === 'arrows') {
       markerStyle.value = saved.markerStyle
+    }
+    if (
+      saved.boardTheme === 'default' ||
+      saved.boardTheme === 'green' ||
+      saved.boardTheme === 'blue' ||
+      saved.boardTheme === 'chess-club'
+    ) {
+      boardTheme.value = saved.boardTheme
+    }
+    if (saved.pieceSet === 'standard' || saved.pieceSet === 'custom') {
+      pieceSet.value = saved.pieceSet
+    }
+    if (typeof saved.hapticsEnabled === 'boolean') {
+      hapticsEnabled.value = saved.hapticsEnabled
     }
     resigned.value = saved.resigned === true
     if (Array.isArray(saved.undoStack)) undoStack.value = saved.undoStack
@@ -295,6 +321,48 @@ function setMarkerStyle(style: MarkerStyle) {
   markerStyle.value = style
   redrawActiveCct()
   persistState()
+}
+
+function setPieceSet(nextPieceSet: PieceSet) {
+  pieceSet.value = nextPieceSet
+  persistState()
+  recreateBoard()
+}
+
+function setBoardTheme(theme: BoardTheme) {
+  boardTheme.value = theme
+  const boardRoot = boardElement.value?.querySelector('.cm-chessboard')
+  if (boardRoot) {
+    boardRoot.classList.remove('default', 'green', 'blue', 'chess-club')
+    boardRoot.classList.add(theme)
+  }
+  persistState()
+}
+
+function triggerHapticFeedback() {
+  if (hapticsEnabled.value && typeof navigator !== 'undefined') {
+    navigator.vibrate?.(12)
+  }
+}
+
+function exportPgn() {
+  const exportGame = new Chess()
+  for (const entry of moves.value) {
+    exportGame.move({
+      from: entry.move.from,
+      to: entry.move.to,
+      promotion: entry.move.promotion,
+    })
+  }
+  const blob = new Blob([exportGame.pgn()], {
+    type: 'application/x-chess-pgn',
+  })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'ccto-chess-game.pgn'
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function resetReview() {
@@ -443,6 +511,7 @@ function syncMoveInput() {
 }
 
 function finishHumanMove(moveTag?: CctoTag) {
+  triggerHapticFeedback()
   updatePosition(false, moveTag)
   void board?.setPosition(game.fen(), true)
   syncMoveInput()
@@ -665,17 +734,19 @@ function undoGame() {
   }
 }
 
-onMounted(() => {
+function createBoard() {
   if (!boardElement.value) return
 
-  restoreSavedState()
   board = new Chessboard(boardElement.value, {
     position: game.fen(),
     orientation: orientation.value === 'w' ? COLOR.white : COLOR.black,
     assetsUrl: '',
     style: {
+      cssClass: boardTheme.value,
       borderType: BORDER_TYPE.none,
-      pieces: { file: standardPiecesUrl },
+      pieces: {
+        file: pieceSet.value === 'custom' ? customPiecesUrl : standardPiecesUrl,
+      },
       animationDuration: 220,
     },
     extensions: [
@@ -689,6 +760,18 @@ onMounted(() => {
   })
   updatePosition(true)
   syncMoveInput()
+}
+
+function recreateBoard() {
+  board?.destroy()
+  board = null
+  createBoard()
+  redrawActiveCct()
+}
+
+onMounted(() => {
+  restoreSavedState()
+  createBoard()
   if (!isFinished() && game.turn() !== humanColor.value) {
     void requestEngineMove()
   }
@@ -973,6 +1056,13 @@ onBeforeUnmount(() => {
             >
               Flip board
             </button>
+            <button
+              class="mt-3 min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
+              type="button"
+              @click="exportPgn"
+            >
+              Export PGN
+            </button>
             <label class="grid gap-2 text-sm text-slate-300">
               <span class="font-semibold">Candidate display</span>
               <select
@@ -988,6 +1078,51 @@ onBeforeUnmount(() => {
                 <option value="circles">Small circles</option>
                 <option value="arrows">Move arrows</option>
               </select>
+            </label>
+            <label class="mt-4 grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">Board theme</span>
+              <select
+                :value="boardTheme"
+                aria-label="Board theme"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                @change="
+                  setBoardTheme(
+                    ($event.target as HTMLSelectElement).value as BoardTheme,
+                  )
+                "
+              >
+                <option value="default">Default</option>
+                <option value="green">Green</option>
+                <option value="blue">Blue</option>
+                <option value="chess-club">Chess club</option>
+              </select>
+            </label>
+            <label class="mt-4 grid gap-2 text-sm text-slate-300">
+              <span class="font-semibold">Piece set</span>
+              <select
+                :value="pieceSet"
+                aria-label="Piece set"
+                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+                @change="
+                  setPieceSet(
+                    ($event.target as HTMLSelectElement).value as PieceSet,
+                  )
+                "
+              >
+                <option value="standard">Standard</option>
+                <option value="custom">CCTO custom pieces</option>
+              </select>
+            </label>
+            <label
+              class="mt-4 flex min-h-12 items-center gap-3 text-sm text-slate-300"
+            >
+              <input
+                v-model="hapticsEnabled"
+                class="size-4 accent-sky-400"
+                type="checkbox"
+                @change="persistState"
+              />
+              <span class="font-semibold">Haptic feedback</span>
             </label>
           </div>
 
