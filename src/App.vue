@@ -29,6 +29,7 @@ import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from './assets/ccto-markers.svg?url'
 import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
 import customPiecesUrl from './assets/ccto-pieces.svg?url'
+import chibiPiecesUrl from './assets/chibi-pieces.svg?url'
 
 const boardElement = ref<HTMLElement | null>(null)
 const game = new Chess()
@@ -57,7 +58,7 @@ type CctoTag = 'checks' | 'captures' | 'threats' | 'optimizations'
 type CctType = CctoTag
 type MarkerStyle = 'circles' | 'arrows'
 type BoardTheme = 'default' | 'green' | 'blue' | 'chess-club'
-type PieceSet = 'standard' | 'custom'
+type PieceSet = 'standard' | 'custom' | 'chibi'
 type MoveEntry = {
   move: Move
   ccto?: CctoTag
@@ -264,7 +265,11 @@ function restoreSavedState() {
     ) {
       boardTheme.value = saved.boardTheme
     }
-    if (saved.pieceSet === 'standard' || saved.pieceSet === 'custom') {
+    if (
+      saved.pieceSet === 'standard' ||
+      saved.pieceSet === 'custom' ||
+      saved.pieceSet === 'chibi'
+    ) {
       pieceSet.value = saved.pieceSet
     }
     if (typeof saved.hapticsEnabled === 'boolean') {
@@ -746,8 +751,13 @@ function createBoard() {
       cssClass: boardTheme.value,
       borderType: BORDER_TYPE.none,
       pieces: {
-        file: pieceSet.value === 'custom' ? customPiecesUrl : standardPiecesUrl,
-        tileSize: pieceSet.value === 'custom' ? 100 : 40,
+        file:
+          pieceSet.value === 'custom'
+            ? customPiecesUrl
+            : pieceSet.value === 'chibi'
+              ? chibiPiecesUrl
+              : standardPiecesUrl,
+        tileSize: pieceSet.value === 'standard' ? 40 : 100,
       },
       animationDuration: 220,
     },
@@ -1113,6 +1123,7 @@ onBeforeUnmount(() => {
               >
                 <option value="standard">Standard</option>
                 <option value="custom">CCTO custom pieces</option>
+                <option value="chibi">Chibi family pieces</option>
               </select>
             </label>
             <label

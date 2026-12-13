@@ -134,6 +134,8 @@ playable local chess experience on mobile.
 - [x] PWA (installable, offline)
 - [x] PGN export
 - [x] Board themes, including the supplied custom piece set
+- [x] Chibi family piece set (comic caricatures, built with
+      `scripts/build-chibi-sprite.mjs`)
 - [x] Haptic feedback on mobile (optional)
 
 ## Recommended Order
