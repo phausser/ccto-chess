@@ -175,6 +175,12 @@ test('persists board theme, custom pieces, and haptic settings', async ({
   await expect(
     page.getByTestId('chessboard').locator('.cm-chessboard'),
   ).toHaveClass(/green/)
+  await expect(
+    page.getByTestId('chessboard').locator('.cm-chessboard'),
+  ).toHaveCount(1)
+  await expect(
+    page.getByTestId('chessboard').locator('[data-piece]'),
+  ).toHaveCount(32)
 })
 
 test('undoes a complete player and engine turn', async ({ page }) => {
