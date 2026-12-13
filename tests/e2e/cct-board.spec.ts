@@ -145,6 +145,8 @@ test('shows moves beside the board on desktop', async ({ page }) => {
   expect(gameInfo!.x).toBeGreaterThan(board!.x + board!.width)
   expect(gameInfo!.y).toBe(layout!.y)
   expect(gameInfo!.y + gameInfo!.height).toBe(layout!.y + layout!.height)
+  await expect(page.getByTestId('move-list')).toHaveCSS('max-height', 'none')
+  await expect(page.getByTestId('move-list')).toHaveCSS('overflow', 'visible')
 })
 
 test('allows a pawn to promote to another piece', async ({ page }) => {

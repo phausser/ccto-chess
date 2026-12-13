@@ -900,7 +900,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <ol
-                class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300"
+                class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300 lg:max-h-none lg:overflow-visible"
                 data-testid="move-list"
               >
                 <li v-if="moves.length === 0" class="text-slate-500">
