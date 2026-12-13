@@ -9,11 +9,11 @@ with an interactive CCTO assistant for:
 - **Optimize**
 
 The app runs fully client-side and currently includes Stockfish, CCTO
-candidate detection, training mode, and a mobile bottom-sheet interface.
+candidate detection, responsive board controls, and a settings panel.
 
 ## Screenshot
 
-![CCTO Chess Trainer on a mobile viewport](docs/screenshot.png)
+![CCTO Chess Trainer desktop view](docs/screenshot.png)
 
 ## Usage
 
@@ -23,7 +23,7 @@ The application lets you:
 2. Choose the opponent strength from 1200 to 2200+ Elo.
 3. Play on a touch-friendly chessboard against Stockfish.
 4. Request Checks, Captures, Threats, or Optimize candidates.
-5. Use Hints or Training mode to practice the CCTO scan.
+5. Use the CCTO toolbar to practice the CCTO scan.
 6. Resign or start a new game after checkmate, a draw, or resignation.
 
 ## Development
