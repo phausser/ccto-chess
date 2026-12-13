@@ -28,7 +28,7 @@ import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
 import markersUrl from './assets/ccto-markers.svg?url'
 import arrowsUrl from 'cm-chessboard/assets/extensions/arrows/arrows.svg?url'
-import customPiecesUrl from './assets/schach-pieces.svg?url'
+import customPiecesUrl from './assets/ccto-pieces.svg?url'
 
 const boardElement = ref<HTMLElement | null>(null)
 const game = new Chess()
@@ -747,6 +747,7 @@ function createBoard() {
       borderType: BORDER_TYPE.none,
       pieces: {
         file: pieceSet.value === 'custom' ? customPiecesUrl : standardPiecesUrl,
+        tileSize: pieceSet.value === 'custom' ? 100 : 40,
       },
       animationDuration: 220,
     },
