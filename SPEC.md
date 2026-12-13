@@ -53,6 +53,10 @@ Three modes (user-selectable):
 | **Hints**    | Buttons or bottom sheet: “Checks”, “Captures”, “Threats”, “Optimize” – highlights relevant moves/pieces |
 | **Training** | Light guidance before the user moves (checklist or forced glance at CCT)                                |
 
+Captures include all legal captures in the current position. They are not
+filtered by the value of the captured piece; tactical value remains part of
+the player's evaluation.
+
 #### Threat Definition
 
 A **Threat** is a quiet move (not a check and not a capture) that meets at least one of the following:
@@ -91,11 +95,21 @@ that piece's legal mobility or moves an attacked piece to a safer square.
 ### 6. UI Layout (Mobile-First)
 
 - **Primary**: Full-screen board on mobile.
-- Bottom sheet or collapsible panel for:
-  - CCTO buttons / mode
+- Directly below the board, show a compact CCTO toolbar:
+  - `C` Checks (red)
+  - `C` Captures (orange)
+  - `T` Threats (yellow)
+  - `O` Optimize (green)
+  - `*` All candidates
+- Show category-colored dots/circles on matching destination squares.
+- Put general actions and settings in a hamburger menu:
+  - New Game
+  - Flip board
+  - Undo
+  - Resign
   - Elo selector
-  - Move list (compact)
-  - New Game / Flip / Resign
+  - CCTO mode
+- Keep the move list compact and accessible from the menu.
 - On larger screens: board + side panel.
 - Large touch targets.
 - Minimal chrome while playing.
@@ -107,6 +121,9 @@ that piece's legal mobility or moves an attacked piece to a safer square.
 - Engine strength roughly matches selected Elo.
 - Fully client-side (no backend).
 - Works well offline after first load.
+- Persist the current game and relevant settings in local storage and restore
+  them automatically on reload.
+- Undo restores the previous complete player/engine turn pair.
 
 ## Out of Scope (v1)
 
