@@ -65,12 +65,19 @@ test('keeps the hamburger menu available on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 844 })
   await page.goto('/')
 
-  const board = await page.getByTestId('chessboard').locator('..').boundingBox()
+  const boardElement = await page.getByTestId('chessboard').boundingBox()
+  const boardCard = await page
+    .getByTestId('chessboard')
+    .locator('..')
+    .boundingBox()
   const toolbar = await page.getByTestId('ccto-toolbar').boundingBox()
 
-  expect(board).not.toBeNull()
+  expect(boardElement).not.toBeNull()
+  expect(boardCard).not.toBeNull()
   expect(toolbar).not.toBeNull()
-  expect(toolbar!.y).toBeGreaterThan(board!.y)
+  expect(boardElement!.width).toBeLessThanOrEqual(640)
+  expect(boardElement!.x + boardElement!.width).toBeLessThanOrEqual(1024)
+  expect(toolbar!.y).toBeGreaterThan(boardCard!.y)
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible()
   await page.getByRole('button', { name: 'Open menu' }).click()
   await expect(
