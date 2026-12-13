@@ -741,6 +741,7 @@ function createBoard() {
     position: game.fen(),
     orientation: orientation.value === 'w' ? COLOR.white : COLOR.black,
     assetsUrl: '',
+    assetsCache: false,
     style: {
       cssClass: boardTheme.value,
       borderType: BORDER_TYPE.none,

@@ -181,6 +181,9 @@ test('persists board theme, custom pieces, and haptic settings', async ({
   await expect(
     page.getByTestId('chessboard').locator('[data-piece]'),
   ).toHaveCount(32)
+  await expect(
+    page.getByTestId('chessboard').locator('use').first(),
+  ).toHaveAttribute('href', /schach-pieces/)
 })
 
 test('undoes a complete player and engine turn', async ({ page }) => {
