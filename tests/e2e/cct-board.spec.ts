@@ -30,4 +30,13 @@ test('shows a compact position evaluation bar', async ({ page }) => {
   await expect(
     page.getByRole('progressbar', { name: 'Position evaluation' }),
   ).toBeVisible()
+  await expect(page.getByText('Eval', { exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('evaluation-track')).toHaveCSS(
+    'background-color',
+    'rgb(0, 0, 0)',
+  )
+  await expect(page.getByTestId('evaluation-fill')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  )
 })

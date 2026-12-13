@@ -394,12 +394,13 @@ onBeforeUnmount(() => {
             aria-valuemin="0"
             aria-valuemax="100"
           >
-            <span class="shrink-0 uppercase tracking-wider text-slate-400">
-              Eval
-            </span>
-            <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-950">
+            <div
+              class="h-2 flex-1 overflow-hidden rounded-full bg-black"
+              data-testid="evaluation-track"
+            >
               <div
-                class="h-full rounded-full bg-sky-400 transition-[width] duration-300"
+                class="h-full rounded-full bg-white transition-[width] duration-300"
+                data-testid="evaluation-fill"
                 :style="{ width: `${evaluationPercent}%` }"
               />
             </div>
