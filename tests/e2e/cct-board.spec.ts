@@ -18,6 +18,41 @@ test('removes legal move markers when move selection is canceled', async ({
   await expect(selection).toHaveCount(0)
 })
 
+for (const pieceSet of ['standard', 'custom', 'chibi']) {
+  test(`centers small legal-move dots with the ${pieceSet} piece set`, async ({
+    page,
+  }) => {
+    await page.addInitScript((set) => {
+      localStorage.setItem(
+        'chessbar-web-state',
+        JSON.stringify({
+          fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+          pieceSet: set,
+        }),
+      )
+    }, pieceSet)
+    await page.goto('/')
+    const board = page.getByTestId('chessboard')
+    await board.locator('rect[data-square=e2]').click()
+    await expect(board.locator('.marker-dot')).toHaveCount(2)
+    const dot = board.locator('[data-square=e4] .marker-dot')
+    await expect(dot).toHaveAttribute('href', /^\/[^#]+#markerDot$/)
+    await expect(dot).toBeVisible()
+
+    const square = (await board.locator('rect[data-square=e4]').boundingBox())!
+    const point = (await dot.boundingBox())!
+    expect(point.width / square.width).toBeCloseTo(0.3, 1)
+    expect(point.x + point.width / 2).toBeCloseTo(
+      square.x + square.width / 2,
+      0,
+    )
+    expect(point.y + point.height / 2).toBeCloseTo(
+      square.y + square.height / 2,
+      0,
+    )
+  })
+}
+
 test('shows a compact position evaluation bar', async ({ page }) => {
   await page.goto('/')
 
@@ -221,6 +256,7 @@ test('highlights a legal drag destination and the last move squares', async ({
   ).toHaveCount(1)
   await page.mouse.up()
   await expect(page.locator('.cm-chessboard-draggable-piece')).toHaveCount(0)
+  await expect(board.locator('.marker-dot')).toHaveCount(0)
   await expect(
     board.locator('.marker-selection, .marker-legal-hover'),
   ).toHaveCount(0)
@@ -250,5 +286,6 @@ test('marks occupied legal targets with a capture ring', async ({ page }) => {
     'href',
     /#markerBevel$/,
   )
-  await expect(board.locator('[data-square=a2] .marker-dot')).toHaveCount(1)
+  await expect(board.locator('[data-square=a3] .marker-bevel')).toBeVisible()
+  await expect(board.locator('[data-square=a2] .marker-dot')).toBeVisible()
 })

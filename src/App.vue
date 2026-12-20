@@ -30,7 +30,7 @@ import 'cm-chessboard/assets/chessboard.css'
 import 'cm-chessboard/assets/extensions/markers/markers.css'
 import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import cburnettPiecesUrl from './assets/cburnett-pieces.svg?url'
-import markersUrl from './assets/ccto-markers.svg?url'
+import markersUrl from './assets/ccto-markers.svg?no-inline'
 import customPiecesUrl from './assets/ccto-pieces.svg?url'
 import chibiPiecesUrl from './assets/chibi-pieces.svg?url'
 
@@ -1097,7 +1097,10 @@ onBeforeUnmount(() => {
           <span>{{ evaluationLabel }}</span>
         </div>
 
-        <div class="board-frame">
+        <div
+          class="board-frame"
+          :class="{ 'large-piece-tiles': pieceSet !== 'standard' }"
+        >
           <div
             ref="boardElement"
             :class="{ 'opacity-0': !boardReady }"

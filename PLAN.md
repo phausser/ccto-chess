@@ -33,7 +33,7 @@
 
 - [x] Integrate chessboard (touch-friendly)
 - [x] Move making (tap or drag)
-- [x] Legal move highlighting
+- [x] Legal move highlighting with centered dots and capture rings
 - [x] Promotion handling (mobile dialog)
 - [x] Board flip
 - [x] Compact move list

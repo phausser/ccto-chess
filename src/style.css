@@ -373,13 +373,18 @@ input:focus-visible {
 }
 
 .board-frame .cm-chessboard .markers .marker-dot {
-  fill: #153f36;
-  opacity: 0.55;
+  fill: black;
+  opacity: 0.25;
 }
 
 .board-frame .cm-chessboard .markers .marker-bevel {
-  fill: #153f36;
-  opacity: 0.8;
+  fill: black;
+  opacity: 0.35;
+}
+
+/* The marker sprite uses 40-unit tiles. GrayCrawford and Family use 100. */
+.board-frame.large-piece-tiles .cm-chessboard .markers use {
+  scale: 2.5;
 }
 
 .cm-chessboard-draggable-piece {

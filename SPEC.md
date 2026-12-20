@@ -41,7 +41,8 @@ Chess players (approx. 800–2000 Elo) who want to train the CCTO thinking habit
 - Offer the Cburnett, GrayCrawford, and Family SVG pieces from Tray Chess.
   Cburnett is the default. The selection applies to the board, promotion and
   drag previews, and the captured-piece tray.
-- Highlight legal moves.
+- Show small centered dots on empty legal destinations and rings around
+  capturable pieces while a piece is selected or being dragged.
 - Tint the origin and destination of the last move. Use a distinct highlight
   for the selected piece and the legal target under a dragged piece.
 - Promotion dialog (mobile-friendly).
