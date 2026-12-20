@@ -77,7 +77,7 @@ body {
 :root {
   color: #f3eddb;
   background: #252322;
-  color-scheme: dark;
+  color-scheme: dark light;
 }
 
 .app-shell {
