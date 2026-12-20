@@ -19,10 +19,12 @@ move history sits beside it on wider screens and below the board on phones. Stoc
 ## Usage
 
 - Start a game as White or Black and select an opponent Elo in Settings.
-- Use the CCTO button in the action bar to toggle all four categories.
+- Use the CCTO button in the action bar to toggle colored arrows for all four
+  categories.
   Use the lightbulb for the strongest move according to local Stockfish.
 - Browse previous positions from the move history and return to the live game
-  to continue playing.
+  to continue playing. Enable Move ratings in Settings to annotate moves
+  with `!!`, `!`, `?!`, `?`, or `??` using local Stockfish.
 - Switch sides during a game or undo the latest complete player/engine turn.
 - Choose Cburnett, GrayCrawford, or Family pieces and customize the board theme,
   haptics, and which details are shown. The board

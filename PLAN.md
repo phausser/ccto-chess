@@ -145,8 +145,9 @@ playable local chess experience on mobile.
 - [x] Adapt the ChessBar popover to a frameless, responsive board and icon layout
       with move history beside the board on larger screens.
 - [x] Add captured pieces, material advantage, and read-only move browsing.
+- [x] Add rounded move tags and optional ChessBar-style Stockfish move ratings.
 - [x] Add a local best-move hint, replace the four CCTO buttons with one toggle,
-      and add live side switching.
+      and add live side switching. Show all CCTO candidates as colored arrows.
 - [x] Size the board automatically to the viewport and add display toggles and
       copy FEN.
 - [x] Restore existing saved games and settings under the new app name.

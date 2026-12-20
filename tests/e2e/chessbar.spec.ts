@@ -1,38 +1,84 @@
 import { expect, test } from '@playwright/test'
+import { Chess } from 'chess.js'
+import {
+  getCaptures,
+  getChecks,
+  getOptimizations,
+  getThreats,
+} from '../../src/lib/game'
 
-test('uses ChessBar Web branding and enables all four candidate categories', async ({
+test('shows every CCTO candidate as a colored arrow with no legend', async ({
   page,
 }) => {
+  const fen = 'b5k1/8/8/8/8/8/3n4/R3K3 w - - 0 1'
+  await page.addInitScript((position) => {
+    localStorage.setItem(
+      'chessbar-web-state',
+      JSON.stringify({
+        fen: position,
+        markerStyle: 'circles',
+      }),
+    )
+  }, fen)
   await page.goto('/')
   await expect(page).toHaveTitle('ChessBar Web')
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
     'href',
     /icon\.svg$/,
   )
+
   const all = page.getByRole('button', { name: 'All candidates' })
-  const legend = page.getByTestId('ccto-legend')
-  const markers = page
-    .getByTestId('chessboard')
-    .locator('use[class*="marker-dot-ccto-"]')
-  await expect(
-    page.getByRole('button', {
-      name: /^(Checks|Captures|Threats|Optimize) candidates$/,
-    }),
-  ).toHaveCount(0)
-  await expect(legend).toHaveCount(0)
+  const board = page.getByTestId('chessboard')
+  const arrows = board.locator('g.arrow[class*="arrow-ccto-"]')
+  await expect(arrows).toHaveCount(0)
   await all.click()
   await expect(all).toHaveAttribute('aria-pressed', 'true')
-  await expect(legend.getByRole('listitem')).toHaveText([
-    'Checks',
-    'Captures',
-    'Threats',
-    'Optimize',
-  ])
-  expect(await markers.count()).toBeGreaterThan(0)
+  await expect(page.getByTestId('ccto-legend')).toHaveCount(0)
+  await expect(board.locator('use[class*="marker-dot-ccto-"]')).toHaveCount(0)
+
+  const position = new Chess(fen)
+  const categories = [
+    { type: 'checks', moves: getChecks(position), color: 'rgb(239, 68, 68)' },
+    {
+      type: 'captures',
+      moves: getCaptures(position),
+      color: 'rgb(249, 115, 22)',
+    },
+    {
+      type: 'threats',
+      moves: getThreats(position).map(({ move }) => move),
+      color: 'rgb(250, 204, 21)',
+    },
+    {
+      type: 'optimizations',
+      moves: getOptimizations(position).map(({ move }) => move),
+      color: 'rgb(34, 197, 94)',
+    },
+  ]
+  for (const { type, moves, color } of categories) {
+    const expectedPaths = [
+      ...new Set(moves.map(({ from, to }) => from + to)),
+    ].sort()
+    expect(expectedPaths.length).toBeGreaterThan(0)
+    const categoryArrows = arrows.and(board.locator(`.arrow-ccto-${type}`))
+    const actualPaths = await categoryArrows.evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute('data-arrow')).sort(),
+    )
+    expect(actualPaths).toEqual(expectedPaths)
+    await expect(categoryArrows.first().locator('.arrow-line')).toHaveCSS(
+      'stroke',
+      color,
+    )
+    await expect(
+      categoryArrows.first().locator('.arrow-head use'),
+    ).toHaveAttribute('href', /ccto-arrows\.svg#arrowDefault$/)
+  }
+  await expect(
+    board.locator('.arrow-ccto-checks[data-arrow="a1a8"]'),
+  ).toHaveClass(/arrow-overlap/)
   await all.click()
   await expect(all).toHaveAttribute('aria-pressed', 'false')
-  await expect(legend).toHaveCount(0)
-  await expect(markers).toHaveCount(0)
+  await expect(arrows).toHaveCount(0)
 })
 
 test('browses past positions and their captured material without changing the saved game', async ({

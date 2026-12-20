@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIcon from './AppIcon.vue'
-import { computed, watch, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Chess } from 'chess.js'
 import type { Move, Square } from 'chess.js'
 import { BORDER_TYPE, Chessboard, COLOR, INPUT_EVENT_TYPE } from 'cm-chessboard'
@@ -14,6 +14,12 @@ import { StockfishEngine } from './lib/stockfish'
 import type { EngineEvaluation } from './lib/stockfish'
 import { buildGameReview } from './lib/review'
 import type { GameReview, ReviewMoveInput } from './lib/review'
+import {
+  evaluateForRating,
+  moveQualityLabels,
+  rateMove,
+} from './lib/move-rating'
+import type { RatingPosition } from './lib/move-rating'
 import {
   getCaptures,
   getChecks,
@@ -70,11 +76,17 @@ const hintBusy = ref(false)
 const hintError = ref('')
 const browsingPly = ref<number | null>(null)
 const clipboardStatus = ref('')
-const display = ref({ evaluation: true, captures: true, history: true })
+const display = ref({
+  evaluation: true,
+  captures: true,
+  history: true,
+  ratings: false,
+})
 const displayOptions = {
   evaluation: 'Evaluation bar',
   captures: 'Captured pieces',
   history: 'Move history',
+  ratings: 'Move ratings',
 } as const
 const lastMoveMarker = { class: 'marker-last-move', slice: 'markerSquare' }
 const lastDestinationMarker = {
@@ -88,7 +100,6 @@ let hoveredTarget: string | undefined
 const hintArrow = { class: 'arrow-best-move' }
 
 type CctoTag = 'checks' | 'captures' | 'threats' | 'optimizations'
-type MarkerStyle = 'circles' | 'arrows'
 type BoardTheme = 'default' | 'green' | 'blue' | 'chess-club'
 type PieceSet = 'standard' | 'custom' | 'chibi'
 type MoveEntry = {
@@ -106,7 +117,6 @@ type PersistedState = {
   orientation: 'w' | 'b'
   humanColor: 'w' | 'b'
   elo: number
-  markerStyle: MarkerStyle
   boardTheme: BoardTheme
   pieceSet: PieceSet
   hapticsEnabled: boolean
@@ -118,6 +128,59 @@ type PersistedState = {
 const STORAGE_KEY = 'chessbar-web-state'
 const LEGACY_STORAGE_KEY = 'ccto-chess-state'
 const moves = ref<MoveEntry[]>([])
+const ratingPositions = reactive(new Map<string, RatingPosition>())
+const ratingError = ref('')
+const ratedMoves = computed(() =>
+  moves.value.map((entry, index) => {
+    const { move } = entry
+    const before = display.value.ratings
+      ? ratingPositions.get(move.before)
+      : undefined
+    const after = display.value.ratings
+      ? ratingPositions.get(move.after)
+      : undefined
+    const quality =
+      before && after
+        ? rateMove(move, before, after, moves.value[index - 1]?.move)
+        : undefined
+    return {
+      ...entry,
+      rating: quality ? { quality, ...moveQualityLabels[quality] } : undefined,
+    }
+  }),
+)
+
+watch(
+  [() => display.value.ratings, moves],
+  async ([enabled, entries], _, onCleanup) => {
+    ratingError.value = ''
+    if (!enabled || entries.length === 0) return
+
+    const analysisEngine = new StockfishEngine({ lines: 2 })
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+      analysisEngine.stop()
+    })
+
+    try {
+      const positions = new Set(
+        entries.flatMap(({ move }) => [move.before, move.after]),
+      )
+      for (const position of positions) {
+        if (!position || ratingPositions.has(position)) continue
+        const result = await evaluateForRating(analysisEngine, position)
+        if (cancelled) return
+        if (result) ratingPositions.set(position, result)
+      }
+    } catch {
+      if (!cancelled) ratingError.value = 'Move ratings are unavailable.'
+    } finally {
+      analysisEngine.stop()
+    }
+  },
+)
+
 const shownPly = computed(() => browsingPly.value ?? moves.value.length)
 const notation = ref<HTMLElement | null>(null)
 watch(
@@ -162,7 +225,6 @@ const capturedGroups = computed(() => {
   }))
 })
 const showCandidates = ref(false)
-const markerStyle = ref<MarkerStyle>('circles')
 const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
 const hapticsEnabled = ref(false)
@@ -193,28 +255,6 @@ const evaluationPercent = computed(() => {
   return Math.max(5, Math.min(95, 50 + centipawns / 10))
 })
 
-const markerTypes = {
-  checks: {
-    class: 'marker-dot-ccto-checks',
-    slice: 'markerDotBottomRight',
-    position: 'above',
-  },
-  captures: {
-    class: 'marker-dot-ccto-captures',
-    slice: 'markerDotBottomRight',
-    position: 'above',
-  },
-  threats: {
-    class: 'marker-dot-ccto-threats',
-    slice: 'markerDotBottomRight',
-    position: 'above',
-  },
-  optimizations: {
-    class: 'marker-dot-ccto-optimizations',
-    slice: 'markerDotBottomRight',
-    position: 'above',
-  },
-} as const
 const arrowTypes = {
   checks: { class: 'arrow-ccto-checks' },
   captures: { class: 'arrow-ccto-captures' },
@@ -282,7 +322,6 @@ function persistState() {
     orientation: orientation.value,
     humanColor: humanColor.value,
     elo: elo.value,
-    markerStyle: markerStyle.value,
     boardTheme: boardTheme.value,
     pieceSet: pieceSet.value,
     hapticsEnabled: hapticsEnabled.value,
@@ -329,9 +368,6 @@ function restoreSavedState() {
       humanColor.value = saved.humanColor
     }
     if (typeof saved.elo === 'number') elo.value = saved.elo
-    if (saved.markerStyle === 'circles' || saved.markerStyle === 'arrows') {
-      markerStyle.value = saved.markerStyle
-    }
     if (
       saved.boardTheme === 'default' ||
       saved.boardTheme === 'green' ||
@@ -449,18 +485,9 @@ function switchSides() {
   void requestEngineMove()
 }
 
-function clearCctMarkers() {
-  for (const type of cctCategories) board?.removeMarkers(markerTypes[type])
-  board?.removeArrows()
-}
-
-function movesForCct(type: CctoTag) {
-  return movesForCctOnPosition(game, type)
-}
-
 function redrawActiveCct() {
   if (!board) return
-  clearCctMarkers()
+  board.removeArrows()
   board.removeMarkers(lastMoveMarker)
   board.removeMarkers(lastDestinationMarker)
   const last = shownMoves.value.at(-1)?.move
@@ -471,26 +498,24 @@ function redrawActiveCct() {
   if (browsingPly.value !== null || isFinished()) return
   if (hint.value) board.addArrow(hintArrow, hint.value.from, hint.value.to)
   if (!showCandidates.value) return
-  for (const candidateType of cctCategories) {
-    for (const move of movesForCct(candidateType)) {
-      if (markerStyle.value === 'circles') {
-        board.addMarker(markerTypes[candidateType], move.to)
-      } else {
-        board.addArrow(arrowTypes[candidateType], move.from, move.to)
-      }
+  const drawnPaths = new Set<string>()
+  for (const category of [...cctCategories].reverse()) {
+    const pathsInCategory = new Set<string>()
+    for (const move of movesForCctOnPosition(game, category)) {
+      const path = moveKey(move)
+      if (pathsInCategory.has(path)) continue
+      pathsInCategory.add(path)
+      const arrow = arrowTypes[category]
+      board.addArrow(
+        drawnPaths.has(path)
+          ? { class: `${arrow.class} arrow-overlap` }
+          : arrow,
+        move.from,
+        move.to,
+      )
+      drawnPaths.add(path)
     }
   }
-}
-
-function clearCct() {
-  showCandidates.value = false
-  clearCctMarkers()
-}
-
-function setMarkerStyle(style: MarkerStyle) {
-  markerStyle.value = style
-  redrawActiveCct()
-  persistState()
 }
 
 function setPieceSet(nextPieceSet: PieceSet) {
@@ -827,8 +852,8 @@ function resetGame() {
   undoStack.value = []
   game.reset()
   moves.value = []
+  ratingPositions.clear()
   showCandidates.value = false
-  clearCctMarkers()
   orientation.value = humanColor.value
   updatePosition(true)
   void board?.setOrientation(
@@ -864,7 +889,7 @@ function resignGame() {
   if (isFinished() || isEngineThinking.value) return
 
   resigned.value = true
-  clearCct()
+  showCandidates.value = false
   cancelHint()
   updatePosition(true)
   syncMoveInput()
@@ -900,7 +925,6 @@ function undoGame() {
   moves.value = snapshot.moves
   orientation.value = snapshot.orientation
   showCandidates.value = false
-  clearCctMarkers()
   updatePosition(true)
   void board?.setOrientation(
     orientation.value === 'w' ? COLOR.white : COLOR.black,
@@ -1012,7 +1036,6 @@ onBeforeUnmount(() => {
         'has-history': display.history,
         'has-evaluation': display.evaluation,
         'has-captures': display.captures,
-        'has-candidates': showCandidates && browsingPly === null && !gameOver,
       }"
     >
       <div class="board-column">
@@ -1120,21 +1143,6 @@ onBeforeUnmount(() => {
             <strong v-if="group.advantage > 0">+{{ group.advantage }}</strong>
           </div>
         </div>
-
-        <ul
-          v-if="showCandidates && browsingPly === null && !gameOver"
-          class="candidate-legend"
-          aria-label="CCTO categories"
-          data-testid="ccto-legend"
-        >
-          <li
-            v-for="(label, type) in cctLabels"
-            :key="type"
-            :data-category="type"
-          >
-            {{ label }}
-          </li>
-        </ul>
       </div>
 
       <section
@@ -1156,7 +1164,7 @@ onBeforeUnmount(() => {
         </button>
         <ol ref="notation" class="notation" data-testid="move-list">
           <li v-if="moves.length === 0" class="empty-notation">No moves yet</li>
-          <li v-for="(entry, index) in moves" :key="index">
+          <li v-for="(entry, index) in ratedMoves" :key="index">
             <button
               type="button"
               :aria-current="shownPly === index + 1 ? 'step' : undefined"
@@ -1168,8 +1176,18 @@ onBeforeUnmount(() => {
               >
               {{ entry.move.san }}
               <span
+                v-if="entry.rating"
+                class="move-tag"
+                :data-quality="entry.rating.quality"
+                data-testid="move-quality-tag"
+                :aria-label="entry.rating.label"
+                :title="entry.rating.label"
+              >
+                {{ entry.rating.symbol }}
+              </span>
+              <span
                 v-if="entry.ccto"
-                class="move-category"
+                class="move-tag"
                 :data-category="entry.ccto"
                 data-testid="move-ccto-tag"
                 :title="cctLabels[entry.ccto]"
@@ -1248,7 +1266,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           aria-label="All candidates"
-          title="All candidates"
+          title="CCTO"
           :aria-pressed="showCandidates"
           :disabled="gameOver || browsingPly !== null || !boardReady"
           @click="toggleAllCandidates"
@@ -1373,23 +1391,23 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div class="mt-5 border-t border-slate-800 pt-4">
+      <div class="mt-5 border-t border-stone-700 pt-4">
         <button
-          class="min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
+          class="min-h-12 w-full rounded-xl border border-stone-600 px-4 py-3 text-left font-semibold transition hover:bg-stone-800"
           type="button"
           @click="flipBoard"
         >
           Flip board
         </button>
         <button
-          class="mt-3 min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
+          class="mt-3 min-h-12 w-full rounded-xl border border-stone-600 px-4 py-3 text-left font-semibold transition hover:bg-stone-800"
           type="button"
           @click="exportPgn"
         >
           Export PGN
         </button>
         <button
-          class="mt-3 min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold"
+          class="mt-3 min-h-12 w-full rounded-xl border border-stone-600 px-4 py-3 text-left font-semibold"
           type="button"
           @click="copyFen"
         >
@@ -1413,28 +1431,15 @@ onBeforeUnmount(() => {
             {{ label }}
           </label>
         </fieldset>
-        <label class="mt-4 grid gap-2 text-sm text-slate-300">
-          <span class="font-semibold">Candidate display</span>
-          <select
-            :value="markerStyle"
-            aria-label="Candidate display"
-            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-            @change="
-              setMarkerStyle(
-                ($event.target as HTMLSelectElement).value as MarkerStyle,
-              )
-            "
-          >
-            <option value="circles">Small circles</option>
-            <option value="arrows">Move arrows</option>
-          </select>
-        </label>
-        <label class="mt-4 grid gap-2 text-sm text-slate-300">
+        <p v-if="ratingError" class="engine-error" role="alert">
+          {{ ratingError }}
+        </p>
+        <label class="mt-4 grid gap-2 text-sm text-stone-300">
           <span class="font-semibold">Board theme</span>
           <select
             :value="boardTheme"
             aria-label="Board theme"
-            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            class="min-h-12 rounded-xl border border-stone-600 bg-stone-800 px-3 text-stone-100"
             @change="
               setBoardTheme(
                 ($event.target as HTMLSelectElement).value as BoardTheme,
@@ -1447,12 +1452,12 @@ onBeforeUnmount(() => {
             <option value="chess-club">Chess club</option>
           </select>
         </label>
-        <label class="mt-4 grid gap-2 text-sm text-slate-300">
+        <label class="mt-4 grid gap-2 text-sm text-stone-300">
           <span class="font-semibold">Piece set</span>
           <select
             :value="pieceSet"
             aria-label="Piece set"
-            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            class="min-h-12 rounded-xl border border-stone-600 bg-stone-800 px-3 text-stone-100"
             @change="
               setPieceSet(
                 ($event.target as HTMLSelectElement).value as PieceSet,
@@ -1465,7 +1470,7 @@ onBeforeUnmount(() => {
           </select>
         </label>
         <label
-          class="mt-4 flex min-h-12 items-center gap-3 text-sm text-slate-300"
+          class="mt-4 flex min-h-12 items-center gap-3 text-sm text-stone-300"
         >
           <input
             v-model="hapticsEnabled"
@@ -1477,12 +1482,12 @@ onBeforeUnmount(() => {
         </label>
       </div>
 
-      <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">
-        <label class="grid gap-2 text-sm text-slate-300">
+      <div class="mt-6 grid gap-3 border-t border-stone-700 pt-5">
+        <label class="grid gap-2 text-sm text-stone-300">
           <span class="font-semibold">Play as</span>
           <select
             v-model="humanColor"
-            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            class="min-h-12 rounded-xl border border-stone-600 bg-stone-800 px-3 text-stone-100"
             :disabled="isEngineThinking"
             @change="resetGame"
           >
@@ -1490,11 +1495,11 @@ onBeforeUnmount(() => {
             <option value="b">Black</option>
           </select>
         </label>
-        <label class="grid gap-2 text-sm text-slate-300">
+        <label class="grid gap-2 text-sm text-stone-300">
           <span class="font-semibold">Engine Elo: {{ elo }}</span>
           <select
             v-model.number="elo"
-            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            class="min-h-12 rounded-xl border border-stone-600 bg-stone-800 px-3 text-stone-100"
             :disabled="isEngineThinking"
             @change="persistState"
           >

@@ -6,9 +6,17 @@ test('opens settings and keeps the single CCTO control available', async ({
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
+  await expect(page.locator('html')).toHaveCSS(
+    'background-color',
+    'rgb(37, 35, 34)',
+  )
   const menuButton = page.getByRole('button', { name: 'Open settings' })
   await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
   await menuButton.click()
+  await expect(page.getByTestId('controls-panel')).toHaveCSS(
+    'background-color',
+    'rgb(48, 45, 43)',
+  )
 
   await expect(
     page.getByTestId('controls-panel').getByRole('button', {
@@ -16,6 +24,7 @@ test('opens settings and keeps the single CCTO control available', async ({
     }),
   ).toBeVisible()
   await expect(page.getByLabel('CCTO mode')).toHaveCount(0)
+  await expect(page.getByLabel('Candidate display')).toHaveCount(0)
   await expect(
     page.getByTestId('controls-panel').getByText('White to move'),
   ).toHaveCount(0)
@@ -143,23 +152,6 @@ test('keeps the settings icon available on desktop', async ({ page }) => {
       name: 'Close menu',
     }),
   ).toBeVisible()
-})
-
-test('restores candidate display settings from local storage', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Open settings' }).click()
-  await page.getByLabel('Candidate display').selectOption('arrows')
-
-  const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('chessbar-web-state') ?? '{}'),
-  )
-  expect(saved.markerStyle).toBe('arrows')
-
-  await page.reload()
-  await page.getByRole('button', { name: 'Open settings' }).click()
-  await expect(page.getByLabel('Candidate display')).toHaveValue('arrows')
 })
 
 test('exports the current game as PGN', async ({ page }) => {

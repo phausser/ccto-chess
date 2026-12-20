@@ -50,7 +50,7 @@ Chess players (approx. 800–2000 Elo) who want to train the CCTO thinking habit
 ### 3. CCTO Assistant
 
 The action bar includes one CCTO button that toggles Checks, Captures, Threats,
-and Optimize together. A legend identifies the colors while candidates are shown.
+and Optimize together as colored movement arrows.
 
 Captures include all legal captures in the current position. They are not
 filtered by the value of the captured piece; tactical value remains part of
@@ -103,9 +103,12 @@ that piece's legal mobility or moves an attacked piece to a safer square.
   remains available when the evaluation strip is hidden.
 - A capture tray below the board shows pieces taken by each side and the
   resulting material advantage. It follows the position shown in the move history.
-- CCTO markers use red for Checks, orange for Captures, yellow for Threats,
-  and green for Optimize. Choose circles or arrows in Settings.
-- The move history shows SAN and CCTO tags. Previous, Next, and the
+- CCTO arrows use red for Checks, orange for Captures, yellow for Threats,
+  and green for Optimize.
+- The move history shows SAN and rounded, color-backed CCTO tags. The optional
+  Move ratings setting adds rounded tags for brilliant, great, inaccurate,
+  mistaken, and blundered moves, using full-strength local Stockfish with two
+  principal variations and ChessBar's winning-chance rules. Previous, Next, and the
   move buttons let players browse positions without changing the saved game.
   Return to the live position to make moves or show hints.
 - The icon action bar below the history offers Switch sides, New game, Resign,

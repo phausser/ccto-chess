@@ -35,42 +35,6 @@ test('shows a compact position evaluation bar', async ({ page }) => {
   )
 })
 
-test('marks Optimize candidates with green circles', async ({ page }) => {
-  await page.goto('/')
-
-  await page.getByRole('button', { name: 'All candidates' }).click()
-
-  const markers = page
-    .getByTestId('chessboard')
-    .locator('use.marker-dot-ccto-optimizations')
-  expect(await markers.count()).toBeGreaterThan(0)
-})
-
-test('switches CCTO candidates from circles to movement arrows', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Open settings' }).click()
-  await page.getByLabel('Candidate display').selectOption('arrows')
-  await page
-    .getByTestId('controls-panel')
-    .getByRole('button', { name: 'Close menu' })
-    .click()
-  await page.getByRole('button', { name: 'All candidates' }).click()
-
-  const arrows = page
-    .getByTestId('chessboard')
-    .locator('g.arrow[class*="arrow-ccto-"]')
-  expect(await arrows.count()).toBeGreaterThan(0)
-  const arrowHeads = arrows.locator('.arrow-head use')
-  expect(await arrowHeads.count()).toBeGreaterThan(0)
-  await expect(arrowHeads.first()).toHaveAttribute(
-    'href',
-    /ccto-arrows\.svg#arrowDefault/,
-  )
-  await expect(arrowHeads.first()).toHaveCSS('fill', 'rgb(34, 197, 94)')
-})
-
 test('tags the player move with its CCTO category', async ({ page }) => {
   await page.goto('/')
   const board = page.getByTestId('chessboard')
@@ -136,7 +100,6 @@ test('allows a pawn to promote to another piece', async ({ page }) => {
         humanColor: 'w',
         elo: 1400,
         cctoMode: 'hints',
-        markerStyle: 'circles',
         resigned: false,
         undoStack: [],
       }),
@@ -169,7 +132,6 @@ test('allows an en passant capture', async ({ page }) => {
         humanColor: 'w',
         elo: 1400,
         cctoMode: 'hints',
-        markerStyle: 'circles',
         resigned: false,
         undoStack: [],
       }),

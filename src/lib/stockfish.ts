@@ -11,10 +11,12 @@ export type EngineEvaluation = {
 export type EngineAnalysis = {
   bestMove: string
   evaluation: EngineEvaluation | null
+  secondEvaluation?: EngineEvaluation
 }
 
 export type StockfishEngineOptions = {
   workerFactory?: WorkerFactory
+  lines?: 1 | 2
 }
 
 function createWorker(): Worker {
@@ -24,6 +26,7 @@ function createWorker(): Worker {
 
 export class StockfishEngine {
   private readonly workerFactory: WorkerFactory
+  private readonly lines: 1 | 2
   private worker: Worker | null = null
   private pending: Array<{
     match: (line: string) => boolean
@@ -33,6 +36,7 @@ export class StockfishEngine {
 
   constructor(options: StockfishEngineOptions = {}) {
     this.workerFactory = options.workerFactory ?? createWorker
+    this.lines = options.lines ?? 1
   }
 
   async start(): Promise<void> {
@@ -86,6 +90,7 @@ export class StockfishEngine {
       throw new Error('Stockfish is not available.')
     }
 
+    if (this.lines === 2) worker.postMessage('setoption name MultiPV value 2')
     worker.postMessage(`setoption name UCI_LimitStrength value ${elo !== null}`)
     if (elo !== null) worker.postMessage(`setoption name UCI_Elo value ${elo}`)
     worker.postMessage('isready')
@@ -95,6 +100,8 @@ export class StockfishEngine {
     worker.postMessage(`go movetime ${moveTimeMs}`)
 
     let evaluation: EngineEvaluation | null = null
+    let secondEvaluation: EngineEvaluation | undefined
+    let primaryDepth: string | undefined
     const bestMoveLine = await this.waitFor(
       (line) => line.startsWith('bestmove '),
       (line) => {
@@ -102,8 +109,18 @@ export class StockfishEngine {
         if (!score) return
 
         const value = Number(score[2])
-        evaluation = score[1] === 'cp' ? { centipawns: value } : { mate: value }
-        onEvaluation?.(evaluation)
+        const parsed =
+          score[1] === 'cp' ? { centipawns: value } : { mate: value }
+        const depth = line.match(/\bdepth (\d+)/)?.[1]
+        const rank = line.match(/\bmultipv (\d+)/)?.[1] ?? '1'
+        if (rank === '1') {
+          evaluation = parsed
+          secondEvaluation = undefined
+          primaryDepth = depth
+          onEvaluation?.(evaluation)
+        } else if (rank === '2' && depth === primaryDepth) {
+          secondEvaluation = parsed
+        }
       },
     )
     const move = bestMoveLine.split(/\s+/)[1]
@@ -111,7 +128,7 @@ export class StockfishEngine {
       throw new Error('Stockfish did not return a legal move.')
     }
 
-    return { bestMove: move, evaluation }
+    return { bestMove: move, evaluation, secondEvaluation }
   }
 
   stop(): void {
