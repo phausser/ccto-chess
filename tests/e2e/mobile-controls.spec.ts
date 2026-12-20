@@ -195,9 +195,10 @@ test('persists board theme, GrayCrawford pieces, and haptic settings', async ({
   await expect(
     page.getByTestId('chessboard').locator('[data-piece]'),
   ).toHaveCount(32)
+  await expect(page.locator('.piece-definitions #wn mask')).toHaveCount(1)
   await expect(
-    page.getByTestId('chessboard').locator('use').first(),
-  ).toHaveAttribute('href', /ccto-pieces/)
+    page.getByTestId('chessboard').locator('[data-piece=wn] use').first(),
+  ).toHaveAttribute('href', '#wn')
   await expect(page.getByTestId('chessboard')).toHaveAttribute(
     'aria-busy',
     'false',
@@ -238,7 +239,8 @@ test('offers the three Tray Chess sets and persists Family', async ({
   expect(saved.pieceSet).toBe('chibi')
 
   const pieces = page.getByTestId('chessboard').locator('use[href*="#wk"]')
-  await expect(pieces.first()).toHaveAttribute('href', /chibi-pieces/)
+  await expect(pieces.first()).toHaveAttribute('href', '#wk')
+  await expect(page.locator('.piece-definitions #wk defs')).toHaveCount(1)
 
   await page.reload()
   await page.getByRole('button', { name: 'Open settings' }).click()

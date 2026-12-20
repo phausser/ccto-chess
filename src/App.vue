@@ -31,18 +31,15 @@ import 'cm-chessboard/assets/extensions/markers/markers.css'
 import 'cm-chessboard/assets/extensions/arrows/arrows.css'
 import cburnettPieces from './assets/cburnett-pieces.svg?raw'
 import markersUrl from './assets/ccto-markers.svg?no-inline'
-import customPiecesUrl from './assets/ccto-pieces.svg?url'
-import chibiPiecesUrl from './assets/chibi-pieces.svg?url'
+import grayCrawfordPieces from './assets/ccto-pieces.svg?raw'
+import familyPieces from './assets/chibi-pieces.svg?raw'
 
 const iconUrl = `${import.meta.env.BASE_URL}icon.svg`
-const pieceSpriteUrl = computed(
-  () =>
-    ({
-      standard: '',
-      custom: customPiecesUrl,
-      chibi: chibiPiecesUrl,
-    })[pieceSet.value],
-)
+const pieceSprites = {
+  standard: cburnettPieces,
+  custom: grayCrawfordPieces,
+  chibi: familyPieces,
+}
 const arrowsUrl = `${import.meta.env.BASE_URL}ccto-arrows.svg`
 const boardElement = ref<HTMLElement | null>(null)
 const pieceDefinitions = ref<HTMLElement | null>(null)
@@ -230,14 +227,6 @@ const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
 const hapticsEnabled = ref(false)
 const undoStack = ref<UndoSnapshot[]>([])
-const pieceSpritePreloads: Record<
-  Exclude<PieceSet, 'standard'>,
-  Promise<void> | null
-> = {
-  custom: null,
-  chibi: null,
-}
-let boardGeneration = 0
 const playerMoveCount = computed(
   () =>
     moves.value.filter(({ move }) => move.color === humanColor.value).length,
@@ -524,7 +513,7 @@ function redrawActiveCct() {
 function setPieceSet(nextPieceSet: PieceSet) {
   pieceSet.value = nextPieceSet
   persistState()
-  void recreateBoard()
+  recreateBoard()
 }
 
 function setBoardTheme(theme: BoardTheme) {
@@ -954,7 +943,7 @@ function createBoard() {
       borderType: BORDER_TYPE.none,
       showCoordinates: true,
       pieces: {
-        file: pieceSpriteUrl.value,
+        file: '',
         tileSize: pieceSet.value === 'standard' ? 40 : 100,
       },
       animationDuration: 0,
@@ -971,63 +960,31 @@ function createBoard() {
   syncMoveInput()
 }
 
-function preloadPieceSprite() {
-  const spriteType = pieceSet.value
-  if (spriteType === 'standard') return
-  const spriteUrl = pieceSpriteUrl.value
-  if (!pieceSpritePreloads[spriteType]) {
-    pieceSpritePreloads[spriteType] = fetch(spriteUrl, { cache: 'force-cache' })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(
-            `Could not load ${spriteType} pieces (${response.status}).`,
-          )
-        }
-        await response.text()
-      })
-      .catch((error) => {
-        pieceSpritePreloads[spriteType] = null
-        throw error
-      })
-  }
-  return pieceSpritePreloads[spriteType]
-}
-
-async function recreateBoard() {
-  const generation = ++boardGeneration
+function recreateBoard() {
   boardReady.value = false
   board?.destroy()
   board = null
 
-  try {
-    await preloadPieceSprite()
-  } catch (error) {
-    console.error('Could not preload the piece sprite.', error)
-  }
-
-  if (generation !== boardGeneration) return
+  // Keep the shapes and their paint servers in the same document as the board.
+  const sprite = new DOMParser().parseFromString(
+    pieceSprites[pieceSet.value],
+    'image/svg+xml',
+  )
+  pieceDefinitions.value?.replaceChildren(
+    document.importNode(sprite.documentElement, true),
+  )
   createBoard()
   boardReady.value = true
   redrawActiveCct()
 }
 
 onMounted(() => {
-  // Same-document references keep Safari from adapting the SVG as an external image.
-  const sprite = new DOMParser().parseFromString(
-    cburnettPieces,
-    'image/svg+xml',
-  )
-  pieceDefinitions.value?.append(
-    document.importNode(sprite.documentElement, true),
-  )
-
   restoreSavedState()
   updatePosition(true)
-  void recreateBoard().then(() => {
-    if (!isFinished() && game.turn() !== humanColor.value) {
-      void requestEngineMove()
-    }
-  })
+  recreateBoard()
+  if (!isFinished() && game.turn() !== humanColor.value) {
+    void requestEngineMove()
+  }
 })
 
 onBeforeUnmount(() => {
@@ -1148,14 +1105,7 @@ onBeforeUnmount(() => {
               aria-hidden="true"
               :viewBox="pieceSet === 'standard' ? '0 0 40 40' : '0 0 100 100'"
             >
-              <use
-                :href="
-                  pieceSpriteUrl +
-                  '#' +
-                  (group.color === 'w' ? 'b' : 'w') +
-                  piece
-                "
-              />
+              <use :href="'#' + (group.color === 'w' ? 'b' : 'w') + piece" />
             </svg>
             <strong v-if="group.advantage > 0">+{{ group.advantage }}</strong>
           </div>
