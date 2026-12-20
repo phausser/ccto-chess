@@ -29,7 +29,7 @@ import {
 import 'cm-chessboard/assets/chessboard.css'
 import 'cm-chessboard/assets/extensions/markers/markers.css'
 import 'cm-chessboard/assets/extensions/arrows/arrows.css'
-import cburnettPiecesUrl from './assets/cburnett-pieces.svg?url'
+import cburnettPieces from './assets/cburnett-pieces.svg?raw'
 import markersUrl from './assets/ccto-markers.svg?no-inline'
 import customPiecesUrl from './assets/ccto-pieces.svg?url'
 import chibiPiecesUrl from './assets/chibi-pieces.svg?url'
@@ -38,13 +38,14 @@ const iconUrl = `${import.meta.env.BASE_URL}icon.svg`
 const pieceSpriteUrl = computed(
   () =>
     ({
-      standard: cburnettPiecesUrl,
+      standard: '',
       custom: customPiecesUrl,
       chibi: chibiPiecesUrl,
     })[pieceSet.value],
 )
 const arrowsUrl = `${import.meta.env.BASE_URL}ccto-arrows.svg`
 const boardElement = ref<HTMLElement | null>(null)
+const pieceDefinitions = ref<HTMLElement | null>(null)
 const boardReady = ref(false)
 const game = new Chess()
 const fen = ref(game.fen())
@@ -229,8 +230,10 @@ const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
 const hapticsEnabled = ref(false)
 const undoStack = ref<UndoSnapshot[]>([])
-const pieceSpritePreloads: Record<PieceSet, Promise<void> | null> = {
-  standard: null,
+const pieceSpritePreloads: Record<
+  Exclude<PieceSet, 'standard'>,
+  Promise<void> | null
+> = {
   custom: null,
   chibi: null,
 }
@@ -970,6 +973,7 @@ function createBoard() {
 
 function preloadPieceSprite() {
   const spriteType = pieceSet.value
+  if (spriteType === 'standard') return
   const spriteUrl = pieceSpriteUrl.value
   if (!pieceSpritePreloads[spriteType]) {
     pieceSpritePreloads[spriteType] = fetch(spriteUrl, { cache: 'force-cache' })
@@ -1008,6 +1012,15 @@ async function recreateBoard() {
 }
 
 onMounted(() => {
+  // Same-document references keep Safari from adapting the SVG as an external image.
+  const sprite = new DOMParser().parseFromString(
+    cburnettPieces,
+    'image/svg+xml',
+  )
+  pieceDefinitions.value?.append(
+    document.importNode(sprite.documentElement, true),
+  )
+
   restoreSavedState()
   updatePosition(true)
   void recreateBoard().then(() => {
@@ -1030,6 +1043,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="app-shell">
+    <div ref="pieceDefinitions" class="piece-definitions" aria-hidden="true" />
     <article
       class="game-layout"
       :class="{

@@ -147,10 +147,7 @@ test('allows a pawn to promote to another piece', async ({ page }) => {
   await board.locator('rect[data-square="a8"]').click()
   await expect(page.getByRole('dialog')).toBeVisible()
   const queen = page.locator('g.promotion-dialog-button-group[data-piece="wq"]')
-  await expect(queen.locator('use')).toHaveAttribute(
-    'href',
-    /cburnett-pieces[^#]*#wq$/,
-  )
+  await expect(queen.locator('use')).toHaveAttribute('href', '#wq')
   await queen.click()
 
   await expect(page.getByTestId('move-list')).toContainText('a8=Q+')
@@ -247,7 +244,7 @@ test('highlights a legal drag destination and the last move squares', async ({
   })
   await expect(
     page.locator('.cm-chessboard-draggable-piece use'),
-  ).toHaveAttribute('href', /cburnett-pieces[^#]*#wp$/)
+  ).toHaveAttribute('href', '#wp')
   await expect(board.locator('[data-square=e2] .marker-selection')).toHaveCount(
     1,
   )

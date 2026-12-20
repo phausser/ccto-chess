@@ -17,12 +17,13 @@ test('keeps the original white and black piece colors in dark mode', async ({
 
   const board = page.getByTestId('chessboard')
   await expect(board).toHaveAttribute('aria-busy', 'false')
-  await expect(
-    board.locator('[data-square=e2][data-piece=wp] use'),
-  ).toBeVisible()
-  await expect(
-    board.locator('[data-square=e7][data-piece=bp] use'),
-  ).toBeVisible()
+  const whitePawn = board.locator('[data-square=e2][data-piece=wp] use')
+  const blackPawn = board.locator('[data-square=e7][data-piece=bp] use')
+  await expect(whitePawn).toBeVisible()
+  await expect(blackPawn).toBeVisible()
+  await expect(whitePawn).toHaveAttribute('href', '#wp')
+  await expect(blackPawn).toHaveAttribute('href', '#bp')
+  await expect(whitePawn).toHaveCSS('color-scheme', 'light only')
 
   const renderedBoard = await board.screenshot({ scale: 'css' })
   const { white, black } = await page.evaluate(async (png) => {

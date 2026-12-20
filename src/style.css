@@ -190,6 +190,19 @@ body {
   transition: width 250ms ease;
 }
 
+.piece-definitions {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-shell use[href^='#'],
+.cm-chessboard-draggable-piece use[href^='#'] {
+  color-scheme: light only;
+}
+
 .board-frame {
   overflow: hidden;
   background: #394b3d;

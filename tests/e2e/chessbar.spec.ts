@@ -112,14 +112,11 @@ test('browses past positions and their captured material without changing the sa
   const board = page.getByTestId('chessboard')
   await expect(board.locator('[data-piece="wp"] use')).toHaveAttribute(
     'href',
-    /cburnett-pieces[^#]*#wp$/,
+    '#wp',
   )
   const captures = page.getByTestId('captured-pieces')
   await expect(captures).toContainText('+1')
-  await expect(captures.locator('use')).toHaveAttribute(
-    'href',
-    /cburnett-pieces[^#]*#bp$/,
-  )
+  await expect(captures.locator('use')).toHaveAttribute('href', '#bp')
   await expect(board.locator('.marker-last-move')).toHaveCount(2)
   await page.getByRole('button', { name: 'Previous move' }).click()
   await expect(
