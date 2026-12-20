@@ -1,12 +1,12 @@
 {
-  "name": "CCTO Chess Trainer",
-  "short_name": "CCTO Chess",
+  "name": "ChessBar Web",
+  "short_name": "ChessBar Web",
   "description": "A mobile-first chess trainer for Checks, Captures, Threats, and Optimize.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#020617",
+  "background_color": "#19221e",
+  "theme_color": "#19221e",
   "icons": [
     {
       "src": "./icon.svg",

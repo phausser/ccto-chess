@@ -1,4 +1,4 @@
-# Chess CCTO Trainer – Specification
+# ChessBar Web – Specification
 
 ## Overview
 
@@ -38,16 +38,19 @@ Chess players (approx. 800–2000 Elo) who want to train the CCTO thinking habit
 ### 2. Chessboard
 
 - Touch-friendly (large enough pieces, easy drag or tap-to-move).
+- Offer the Cburnett, GrayCrawford, and Family SVG pieces from Tray Chess.
+  Cburnett is the default. The selection applies to the board, promotion and
+  drag previews, and the captured-piece tray.
 - Highlight legal moves.
-- Show last move.
+- Tint the origin and destination of the last move. Use a distinct highlight
+  for the selected piece and the legal target under a dragged piece.
 - Promotion dialog (mobile-friendly).
 - Flip board button.
 
 ### 3. CCTO Assistant
 
-The v1 UI keeps CCTO hints directly available in the toolbar below the board:
-“Checks”, “Captures”, “Threats”, and “Optimize” highlight relevant
-moves/pieces. A separate training mode is not exposed.
+The action bar includes one CCTO button that toggles Checks, Captures, Threats,
+and Optimize together. A legend identifies the colors while candidates are shown.
 
 Captures include all legal captures in the current position. They are not
 filtered by the value of the captured piece; tactical value remains part of
@@ -93,29 +96,27 @@ that piece's legal mobility or moves an attacked piece to a safer square.
 
 ### 6. UI Layout (Mobile-First)
 
-- **Primary**: Full-screen board on mobile.
-- Directly below the board, show a compact CCTO toolbar:
-  - `C` Checks (red)
-  - `C` Captures (orange)
-  - `T` Threats (yellow)
-  - `O` Optimize (green)
-- Each CCTO button toggles independently so multiple categories can be shown at
-  once.
-- Show category-colored dots/circles on matching destination squares: red for
-  Checks, orange for Captures, yellow for Threats, and green for Optimize.
-- Let the user choose between small colored destination circles and colored
-  movement arrows in the menu.
-- After each player move, show its CCTO category as a colored tag in the move
-  list when it matches a category.
-- Put settings in a settings panel:
-  - Flip board
-  - Elo selector
-- Keep New Game, Undo, and Resign as visible actions above the board.
-- Keep the move list compact beside the board on larger screens and below the
-  toolbar on smaller screens.
-- On larger screens: board + side panel.
-- Large touch targets.
-- Minimal chrome while playing.
+- ChessBar Web uses a frameless layout inspired by the ChessBar macOS popover.
+  The move history sits beside the board on wider screens and below it on mobile.
+  The square board adjusts to the available viewport width and height.
+- The evaluation strip and game status appear above the board. The status
+  remains available when the evaluation strip is hidden.
+- A capture tray below the board shows pieces taken by each side and the
+  resulting material advantage. It follows the position shown in the move history.
+- CCTO markers use red for Checks, orange for Captures, yellow for Threats,
+  and green for Optimize. Choose circles or arrows in Settings.
+- The move history shows SAN and CCTO tags. Previous, Next, and the
+  move buttons let players browse positions without changing the saved game.
+  Return to the live position to make moves or show hints.
+- The icon action bar below the history offers Switch sides, New game, Resign,
+  Best move hint, All candidates, Undo, and Settings.
+- The best-move hint uses a separate local Stockfish worker at full strength
+  and clears when the position changes. The selected Elo applies to the opponent.
+- Switching sides during a game keeps the moves and resets the complete-turn
+  undo stack so subsequent undo operations use the new side assignment.
+- Settings offer theme, piece set, orientation, player color,
+  engine Elo, haptics, and display toggles for evaluation, captures, and history.
+  Copy the displayed FEN or download the game as PGN from Settings.
 
 ## Non-Functional Requirements
 

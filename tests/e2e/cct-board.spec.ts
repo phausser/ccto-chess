@@ -7,21 +7,15 @@ test('removes legal move markers when move selection is canceled', async ({
 
   const board = page.getByTestId('chessboard')
   const legalMoveMarkers = board.locator('g.markers use.marker-dot')
+  const selection = board.locator('[data-square=e2] .marker-selection')
 
   await board.locator('rect[data-square="e2"]').click()
   await expect(legalMoveMarkers).toHaveCount(2)
+  await expect(selection).toHaveCount(1)
 
   await board.locator('rect[data-square="e2"]').click()
   await expect(legalMoveMarkers).toHaveCount(0)
-})
-
-test('shows Optimize without a training mode', async ({ page }) => {
-  await page.goto('/')
-
-  await expect(
-    page.getByRole('button', { name: 'Optimize candidates' }),
-  ).toBeVisible()
-  await expect(page.getByText('Before you move')).toHaveCount(0)
+  await expect(selection).toHaveCount(0)
 })
 
 test('shows a compact position evaluation bar', async ({ page }) => {
@@ -44,7 +38,7 @@ test('shows a compact position evaluation bar', async ({ page }) => {
 test('marks Optimize candidates with green circles', async ({ page }) => {
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Optimize candidates' }).click()
+  await page.getByRole('button', { name: 'All candidates' }).click()
 
   const markers = page
     .getByTestId('chessboard')
@@ -62,7 +56,7 @@ test('switches CCTO candidates from circles to movement arrows', async ({
     .getByTestId('controls-panel')
     .getByRole('button', { name: 'Close menu' })
     .click()
-  await page.getByRole('button', { name: 'Optimize candidates' }).click()
+  await page.getByRole('button', { name: 'All candidates' }).click()
 
   const arrows = page
     .getByTestId('chessboard')
@@ -75,31 +69,6 @@ test('switches CCTO candidates from circles to movement arrows', async ({
     /ccto-arrows\.svg#arrowDefault/,
   )
   await expect(arrowHeads.first()).toHaveCSS('fill', 'rgb(34, 197, 94)')
-})
-
-test('toggles CCTO categories independently', async ({ page }) => {
-  await page.goto('/')
-  const checks = page.getByRole('button', { name: 'Checks candidates' })
-  const optimize = page.getByRole('button', { name: 'Optimize candidates' })
-
-  await checks.click()
-  await optimize.click()
-  await expect(checks).toHaveAttribute('aria-pressed', 'true')
-  await expect(optimize).toHaveAttribute('aria-pressed', 'true')
-
-  await checks.click()
-  await expect(checks).toHaveAttribute('aria-pressed', 'false')
-  await expect(optimize).toHaveAttribute('aria-pressed', 'true')
-})
-
-test('fills the active CCTO button with its category color', async ({
-  page,
-}) => {
-  await page.goto('/')
-  const checks = page.getByRole('button', { name: 'Checks candidates' })
-  await checks.click()
-  await expect(checks).toHaveAttribute('aria-pressed', 'true')
-  await expect(checks).toHaveClass(/bg-red-500/)
 })
 
 test('tags the player move with its CCTO category', async ({ page }) => {
@@ -116,7 +85,7 @@ test('tags the player move with its CCTO category', async ({ page }) => {
   )
 })
 
-test('shows moves and their CCTO tags below the board toolbar', async ({
+test('shows moves and their CCTO tags below the board on mobile', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -126,32 +95,34 @@ test('shows moves and their CCTO tags below the board toolbar', async ({
   await board.locator('rect[data-square="b1"]').click()
   await board.locator('rect[data-square="c3"]').click()
 
-  const toolbar = page.getByTestId('ccto-toolbar')
   const gameInfo = page.getByTestId('game-info')
 
   await expect(gameInfo).toContainText('Nc3')
   await expect(gameInfo).toContainText('Optimize')
   expect((await gameInfo.boundingBox())!.y).toBeGreaterThan(
-    (await toolbar.boundingBox())!.y,
+    (await board.boundingBox())!.y + (await board.boundingBox())!.height,
   )
 })
 
-test('shows moves beside the board on desktop', async ({ page }) => {
+test('places the move history in a desktop sidebar without framing the board', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1024, height: 844 })
   await page.goto('/')
 
   const board = await page.getByTestId('chessboard').boundingBox()
-  const gameInfo = await page.getByTestId('game-info').boundingBox()
-  const layout = await page.getByTestId('desktop-game-layout').boundingBox()
-
-  expect(board).not.toBeNull()
-  expect(gameInfo).not.toBeNull()
-  expect(layout).not.toBeNull()
-  expect(gameInfo!.x).toBeGreaterThan(board!.x + board!.width)
-  expect(gameInfo!.y).toBe(layout!.y)
-  expect(gameInfo!.y + gameInfo!.height).toBe(layout!.y + layout!.height)
-  await expect(page.getByTestId('move-list')).toHaveCSS('max-height', 'none')
-  await expect(page.getByTestId('move-list')).toHaveCSS('overflow', 'visible')
+  const history = await page.getByTestId('game-info').boundingBox()
+  const actions = await page
+    .getByRole('navigation', { name: 'Game actions' })
+    .boundingBox()
+  expect(history!.x).toBeGreaterThan(board!.x + board!.width)
+  expect(history!.y).toBeLessThan(board!.y)
+  expect(actions!.x).toBe(board!.x)
+  await expect(page.locator('.game-layout')).toHaveCSS(
+    'border-top-width',
+    '0px',
+  )
+  await expect(page.getByTestId('move-list')).toHaveCSS('overflow-y', 'auto')
 })
 
 test('allows a pawn to promote to another piece', async ({ page }) => {
@@ -177,7 +148,12 @@ test('allows a pawn to promote to another piece', async ({ page }) => {
   await board.locator('rect[data-square="a7"]').click()
   await board.locator('rect[data-square="a8"]').click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.locator('g.promotion-dialog-button-group[data-piece="wq"]').click()
+  const queen = page.locator('g.promotion-dialog-button-group[data-piece="wq"]')
+  await expect(queen.locator('use')).toHaveAttribute(
+    'href',
+    /cburnett-pieces[^#]*#wq$/,
+  )
+  await queen.click()
 
   await expect(page.getByTestId('move-list')).toContainText('a8=Q+')
 })
@@ -212,4 +188,105 @@ test('allows an en passant capture', async ({ page }) => {
   await expect(
     board.locator('g[data-piece="bp"][data-square="d5"]'),
   ).toHaveCount(0)
+})
+
+test('adjusts the square board to viewport height and width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  const tall = (await board.boundingBox())!
+  await page.setViewportSize({ width: 1200, height: 520 })
+  await expect
+    .poll(async () => (await board.boundingBox())!.width)
+    .toBeLessThan(tall.width)
+  await expect
+    .poll(
+      async () =>
+        (await board.locator('rect[data-square=e2]').boundingBox())!.width,
+    )
+    .toBeLessThan(50)
+  await expect
+    .poll(async () => {
+      const { width, height } = (await board.boundingBox())!
+      return Math.abs(width - height)
+    })
+    .toBeLessThan(2)
+  const toolbar = (await page
+    .getByRole('navigation', { name: 'Game actions' })
+    .boundingBox())!
+  expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(520)
+
+  await page.setViewportSize({ width: 350, height: 800 })
+  await expect
+    .poll(async () => (await board.boundingBox())!.width)
+    .toBeGreaterThan(300)
+  await expect
+    .poll(async () => {
+      const { width, height } = (await board.boundingBox())!
+      return Math.abs(width - height)
+    })
+    .toBeLessThan(2)
+  const narrow = (await board.boundingBox())!
+  expect(narrow.x + narrow.width).toBeLessThanOrEqual(350)
+  const history = (await page.getByTestId('game-info').boundingBox())!
+  expect(history.y).toBeGreaterThan(narrow.y + narrow.height)
+})
+
+test('highlights a legal drag destination and the last move squares', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  const from = (await board.locator('rect[data-square=e2]').boundingBox())!
+  const to = (await board.locator('rect[data-square=e4]').boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+    steps: 10,
+  })
+  await expect(
+    page.locator('.cm-chessboard-draggable-piece use'),
+  ).toHaveAttribute('href', /cburnett-pieces[^#]*#wp$/)
+  await expect(board.locator('[data-square=e2] .marker-selection')).toHaveCount(
+    1,
+  )
+  await expect(
+    board.locator('[data-square=e4] .marker-legal-hover'),
+  ).toHaveCount(1)
+  await page.mouse.up()
+  await expect(page.locator('.cm-chessboard-draggable-piece')).toHaveCount(0)
+  await expect(
+    board.locator('.marker-selection, .marker-legal-hover'),
+  ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  await page.getByRole('button', { name: /1\. e4/ }).click()
+  await expect(board.locator('[data-square=e2] .marker-last-move')).toHaveCount(
+    1,
+  )
+  await expect(
+    board.locator('[data-square=e4] .marker-last-destination'),
+  ).toHaveCount(1)
+})
+
+test('marks occupied legal targets with a capture ring', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'chessbar-web-state',
+      JSON.stringify({
+        fen: '4k3/8/8/8/8/p7/8/R3K3 w - - 0 1',
+      }),
+    )
+  })
+  await page.goto('/')
+  const board = page.getByTestId('chessboard')
+  await board.locator('rect[data-square=a1]').click()
+  await expect(board.locator('[data-square=a3] .marker-bevel')).toHaveAttribute(
+    'href',
+    /#markerBevel$/,
+  )
+  await expect(board.locator('[data-square=a2] .marker-dot')).toHaveCount(1)
 })

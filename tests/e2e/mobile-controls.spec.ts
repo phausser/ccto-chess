@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('opens settings and keeps the CCTO toolbar below the board', async ({
+test('opens settings and keeps the single CCTO control available', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -21,20 +21,8 @@ test('opens settings and keeps the CCTO toolbar below the board', async ({
   ).toHaveCount(0)
   await expect(page.getByTestId('move-list')).toHaveCount(1)
   await expect(
-    page.getByRole('button', { name: 'Checks candidates' }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Captures candidates' }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Threats candidates' }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Optimize candidates' }),
-  ).toBeVisible()
-  await expect(
     page.getByRole('button', { name: 'All candidates' }),
-  ).toHaveCount(0)
+  ).toBeVisible()
 })
 
 test('prevents browser zoom on mobile and keeps pieces stable after reload', async ({
@@ -81,7 +69,7 @@ test('confirms resignation before ending the game', async ({ page }) => {
   await expect(page.getByTestId('game-result')).toContainText(
     'Engine wins by resignation',
   )
-  await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New game' })).toBeVisible()
 })
 
 test('confirms starting a new game while a game is active', async ({
@@ -90,14 +78,18 @@ test('confirms starting a new game while a game is active', async ({
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'New' }).click()
+  const board = page.getByTestId('chessboard')
+  await board.locator('rect[data-square="e2"]').click()
+  await board.locator('rect[data-square="e4"]').click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  await page.getByRole('button', { name: 'New game' }).click()
   await expect(page.getByTestId('confirmation-dialog')).toContainText(
     'Start a new game?',
   )
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('confirmation-dialog')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'New' }).click()
+  await page.getByRole('button', { name: 'New game' }).click()
   await page.getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByTestId('move-list')).toContainText('No moves yet')
 })
@@ -132,14 +124,16 @@ test('keeps the settings icon available on desktop', async ({ page }) => {
     .getByTestId('chessboard')
     .locator('..')
     .boundingBox()
-  const toolbar = await page.getByTestId('ccto-toolbar').boundingBox()
+  const toolbar = await page
+    .getByRole('navigation', { name: 'Game actions' })
+    .boundingBox()
 
   expect(boardElement).not.toBeNull()
   expect(boardCard).not.toBeNull()
   expect(toolbar).not.toBeNull()
   expect(boardElement!.width).toBeLessThanOrEqual(640)
   expect(boardElement!.x + boardElement!.width).toBeLessThanOrEqual(1024)
-  expect(toolbar!.y).toBeGreaterThan(boardCard!.y)
+  expect(toolbar!.y).toBeGreaterThanOrEqual(boardCard!.y + boardCard!.height)
   await expect(
     page.getByRole('button', { name: 'Open settings' }),
   ).toBeVisible()
@@ -159,7 +153,7 @@ test('restores candidate display settings from local storage', async ({
   await page.getByLabel('Candidate display').selectOption('arrows')
 
   const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('ccto-chess-state') ?? '{}'),
+    JSON.parse(localStorage.getItem('chessbar-web-state') ?? '{}'),
   )
   expect(saved.markerStyle).toBe('arrows')
 
@@ -176,20 +170,20 @@ test('exports the current game as PGN', async ({ page }) => {
   await page.getByRole('button', { name: 'Export PGN' }).click()
   const download = await downloadPromise
 
-  expect(download.suggestedFilename()).toBe('ccto-chess-game.pgn')
+  expect(download.suggestedFilename()).toBe('chessbar-web-game.pgn')
 })
 
-test('persists board theme, custom pieces, and haptic settings', async ({
+test('persists board theme, GrayCrawford pieces, and haptic settings', async ({
   page,
 }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open settings' }).click()
   await page.getByLabel('Board theme').selectOption('green')
-  await page.getByLabel('Piece set').selectOption('custom')
+  await page.getByLabel('Piece set').selectOption({ label: 'GrayCrawford' })
   await page.getByLabel('Haptic feedback').check()
 
   const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('ccto-chess-state') ?? '{}'),
+    JSON.parse(localStorage.getItem('chessbar-web-state') ?? '{}'),
   )
   expect(saved.boardTheme).toBe('green')
   expect(saved.pieceSet).toBe('custom')
@@ -232,13 +226,22 @@ test('undoes a complete player and engine turn', async ({ page }) => {
   await expect(page.getByText('No moves yet')).toBeVisible()
 })
 
-test('renders and persists the chibi piece set', async ({ page }) => {
+test('offers the three Tray Chess sets and persists Family', async ({
+  page,
+}) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open settings' }).click()
-  await page.getByLabel('Piece set').selectOption('chibi')
+  const selection = page.getByLabel('Piece set')
+  await expect(selection.locator('option')).toHaveText([
+    'Cburnett',
+    'GrayCrawford',
+    'Family',
+  ])
+  await expect(selection).toHaveValue('standard')
+  await selection.selectOption({ label: 'Family' })
 
   const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('ccto-chess-state') ?? '{}'),
+    JSON.parse(localStorage.getItem('chessbar-web-state') ?? '{}'),
   )
   expect(saved.pieceSet).toBe('chibi')
 

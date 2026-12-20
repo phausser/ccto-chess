@@ -1,4 +1,4 @@
-# CCTO Chess Trainer
+# ChessBar Web
 
 ## Project overview
 
@@ -38,13 +38,13 @@ technical decision changes, update the relevant document in the same change.
 
 - Mobile-first design and touch-friendly interactions
 - Large touch targets and a usable one-handed layout where possible
-- Responsive behavior: full-width board on phones, side panel on larger screens
+- Responsive behavior: full-width board on phones, move history sidebar on larger screens
 - Keep the playing experience uncluttered
 - Prefer a bottom sheet or collapsible panel for controls on mobile
 - Use FEN as the source of truth for the current chess position
 - Persist the current game and relevant settings in `localStorage`
-- Keep general actions in the hamburger menu; keep the compact CCTO toolbar
-  directly below the board
+- Keep game actions in the icon bar below the move history and settings in the
+  separate panel
 
 ## CCTO behavior
 
@@ -85,5 +85,5 @@ positions.
 ## Current status
 
 The repository contains a playable Vue/TypeScript chess trainer with Stockfish
-integration, CCTO analysis, a hamburger menu, a board-adjacent colored CCTO
-toolbar, automatic local-storage restore, and complete-turn undo.
+integration, CCTO analysis, a compact ChessBar-inspired layout, CCTO controls, move browsing, automatic
+local-storage restore, and complete-turn undo.

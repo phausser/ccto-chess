@@ -60,7 +60,7 @@ export class StockfishEngine {
 
   async getBestMove(
     fen: string,
-    elo: number,
+    elo: number | null,
     moveTimeMs = 500,
     onEvaluation?: (evaluation: EngineEvaluation) => void,
   ): Promise<string> {
@@ -75,7 +75,7 @@ export class StockfishEngine {
 
   async analyzePosition(
     fen: string,
-    elo: number,
+    elo: number | null,
     moveTimeMs = 500,
     onEvaluation?: (evaluation: EngineEvaluation) => void,
   ): Promise<EngineAnalysis> {
@@ -86,8 +86,8 @@ export class StockfishEngine {
       throw new Error('Stockfish is not available.')
     }
 
-    worker.postMessage('setoption name UCI_LimitStrength value true')
-    worker.postMessage(`setoption name UCI_Elo value ${elo}`)
+    worker.postMessage(`setoption name UCI_LimitStrength value ${elo !== null}`)
+    if (elo !== null) worker.postMessage(`setoption name UCI_Elo value ${elo}`)
     worker.postMessage('isready')
     await this.waitFor((line) => line === 'readyok')
 

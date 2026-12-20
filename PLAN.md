@@ -1,4 +1,4 @@
-# Chess CCTO Trainer – Implementation Plan (Vue + Mobile-First)
+# ChessBar Web – Implementation Plan (Vue + Mobile-First)
 
 ## Phase 0: Project Setup
 
@@ -137,6 +137,19 @@ playable local chess experience on mobile.
 - [x] Chibi family piece set (comic caricatures, built with
       `scripts/build-chibi-sprite.mjs`)
 - [x] Haptic feedback on mobile (optional)
+
+## Phase 9: ChessBar Web
+
+- [x] Rename and brand the browser app, favicon, and installable PWA.
+- [x] Use the Cburnett, GrayCrawford, and Family SVG sets from Tray Chess.
+- [x] Adapt the ChessBar popover to a frameless, responsive board and icon layout
+      with move history beside the board on larger screens.
+- [x] Add captured pieces, material advantage, and read-only move browsing.
+- [x] Add a local best-move hint, replace the four CCTO buttons with one toggle,
+      and add live side switching.
+- [x] Size the board automatically to the viewport and add display toggles and
+      copy FEN.
+- [x] Restore existing saved games and settings under the new app name.
 
 ## Recommended Order
 

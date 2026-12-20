@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import AppIcon from './AppIcon.vue'
+import { computed, watch, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Chess } from 'chess.js'
 import type { Move, Square } from 'chess.js'
 import { BORDER_TYPE, Chessboard, COLOR, INPUT_EVENT_TYPE } from 'cm-chessboard'
-import {
-  Markers,
-  MARKER_TYPE,
-} from 'cm-chessboard/src/extensions/markers/Markers.js'
+import { Markers } from 'cm-chessboard/src/extensions/markers/Markers.js'
 import { Arrows } from 'cm-chessboard/src/extensions/arrows/Arrows.js'
 import {
   PromotionDialog,
@@ -25,11 +23,20 @@ import {
 import 'cm-chessboard/assets/chessboard.css'
 import 'cm-chessboard/assets/extensions/markers/markers.css'
 import 'cm-chessboard/assets/extensions/arrows/arrows.css'
-import standardPiecesUrl from 'cm-chessboard/assets/pieces/standard.svg?url'
+import cburnettPiecesUrl from './assets/cburnett-pieces.svg?url'
 import markersUrl from './assets/ccto-markers.svg?url'
 import customPiecesUrl from './assets/ccto-pieces.svg?url'
 import chibiPiecesUrl from './assets/chibi-pieces.svg?url'
 
+const iconUrl = `${import.meta.env.BASE_URL}icon.svg`
+const pieceSpriteUrl = computed(
+  () =>
+    ({
+      standard: cburnettPiecesUrl,
+      custom: customPiecesUrl,
+      chibi: chibiPiecesUrl,
+    })[pieceSet.value],
+)
 const arrowsUrl = `${import.meta.env.BASE_URL}ccto-arrows.svg`
 const boardElement = ref<HTMLElement | null>(null)
 const boardReady = ref(false)
@@ -55,8 +62,32 @@ const reviewToken = ref(0)
 const resigned = ref(false)
 const engine = new StockfishEngine()
 let board: Chessboard | null = null
+let engineRun = 0
+const hintEngine = new StockfishEngine()
+const hint = ref<{ from: Square; to: Square } | null>(null)
+let hintRun = 0
+const hintBusy = ref(false)
+const hintError = ref('')
+const browsingPly = ref<number | null>(null)
+const clipboardStatus = ref('')
+const display = ref({ evaluation: true, captures: true, history: true })
+const displayOptions = {
+  evaluation: 'Evaluation bar',
+  captures: 'Captured pieces',
+  history: 'Move history',
+} as const
+const lastMoveMarker = { class: 'marker-last-move', slice: 'markerSquare' }
+const lastDestinationMarker = {
+  class: 'marker-last-move marker-last-destination',
+  slice: 'markerSquare',
+}
+const selectionMarker = { class: 'marker-selection', slice: 'markerSquare' }
+const hoverMarker = { class: 'marker-legal-hover', slice: 'markerSquare' }
+let legalTargets = new Set<string>()
+let hoveredTarget: string | undefined
+const hintArrow = { class: 'arrow-best-move' }
+
 type CctoTag = 'checks' | 'captures' | 'threats' | 'optimizations'
-type CctType = CctoTag
 type MarkerStyle = 'circles' | 'arrows'
 type BoardTheme = 'default' | 'green' | 'blue' | 'chess-club'
 type PieceSet = 'standard' | 'custom' | 'chibi'
@@ -81,11 +112,56 @@ type PersistedState = {
   hapticsEnabled: boolean
   resigned: boolean
   undoStack: UndoSnapshot[]
+  display?: typeof display.value
 }
 
-const STORAGE_KEY = 'ccto-chess-state'
+const STORAGE_KEY = 'chessbar-web-state'
+const LEGACY_STORAGE_KEY = 'ccto-chess-state'
 const moves = ref<MoveEntry[]>([])
-const activeCct = ref<Set<CctType>>(new Set())
+const shownPly = computed(() => browsingPly.value ?? moves.value.length)
+const notation = ref<HTMLElement | null>(null)
+watch(
+  shownPly,
+  () => {
+    const strip = notation.value
+    const current = strip?.querySelector<HTMLElement>('[aria-current="step"]')
+    if (strip && current) {
+      strip.scrollTo({
+        left:
+          current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2,
+        top:
+          current.offsetTop - (strip.clientHeight - current.offsetHeight) / 2,
+      })
+    }
+  },
+  { flush: 'post' },
+)
+const shownMoves = computed(() => moves.value.slice(0, shownPly.value))
+const shownFen = computed(() =>
+  browsingPly.value === null
+    ? fen.value
+    : (shownMoves.value.at(-1)?.move.after ??
+      moves.value[0]?.move.before ??
+      fen.value),
+)
+const pieceValues = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+const capturedGroups = computed(() => {
+  const groups = (['w', 'b'] as const).map((color) => {
+    const pieces = shownMoves.value.flatMap(({ move }) =>
+      move.color === color && move.captured ? [move.captured] : [],
+    )
+    return {
+      color,
+      pieces,
+      value: pieces.reduce((sum, piece) => sum + pieceValues[piece], 0),
+    }
+  })
+  return groups.map((group, index) => ({
+    ...group,
+    advantage: group.value - groups[1 - index]!.value,
+  }))
+})
+const showCandidates = ref(false)
 const markerStyle = ref<MarkerStyle>('circles')
 const boardTheme = ref<BoardTheme>('default')
 const pieceSet = ref<PieceSet>('standard')
@@ -113,7 +189,7 @@ const evaluationLabel = computed(() => {
   return `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)}`
 })
 const evaluationPercent = computed(() => {
-  const centipawns = evaluation.value?.centipawns ?? 0
+  const centipawns = evaluationInCentipawns(evaluation.value) ?? 0
   return Math.max(5, Math.min(95, 50 + centipawns / 10))
 })
 
@@ -146,24 +222,13 @@ const arrowTypes = {
   optimizations: { class: 'arrow-ccto-optimizations' },
 } as const
 
-const cctOptions = {
-  checks: {
-    shortLabel: 'C',
-    label: 'Checks',
-  },
-  captures: {
-    shortLabel: 'C',
-    label: 'Captures',
-  },
-  threats: {
-    shortLabel: 'T',
-    label: 'Threats',
-  },
-  optimizations: {
-    shortLabel: 'O',
-    label: 'Optimize',
-  },
+const cctLabels = {
+  checks: 'Checks',
+  captures: 'Captures',
+  threats: 'Threats',
+  optimizations: 'Optimize',
 } as const
+const cctCategories = Object.keys(cctLabels) as CctoTag[]
 
 function moveKey(move: Pick<Move, 'from' | 'to'>) {
   return `${move.from}-${move.to}`
@@ -223,6 +288,7 @@ function persistState() {
     hapticsEnabled: hapticsEnabled.value,
     resigned: resigned.value,
     undoStack: undoStack.value,
+    display: display.value,
   }
 
   try {
@@ -237,7 +303,9 @@ function restoreSavedState() {
 
   let rawState: string | null
   try {
-    rawState = window.localStorage.getItem(STORAGE_KEY)
+    rawState =
+      window.localStorage.getItem(STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_STORAGE_KEY)
   } catch (error) {
     console.error('Could not read the saved game state.', error)
     return
@@ -282,6 +350,13 @@ function restoreSavedState() {
     if (typeof saved.hapticsEnabled === 'boolean') {
       hapticsEnabled.value = saved.hapticsEnabled
     }
+    for (const key of Object.keys(
+      displayOptions,
+    ) as (keyof typeof displayOptions)[]) {
+      const value = saved.display?.[key]
+      if (typeof value === 'boolean') display.value[key] = value
+    }
+    loadHistory(saved.fen, moves.value)
     resigned.value = saved.resigned === true
     if (Array.isArray(saved.undoStack)) undoStack.value = saved.undoStack
   } catch (error) {
@@ -290,19 +365,113 @@ function restoreSavedState() {
   }
 }
 
+function loadHistory(position: string, entries: MoveEntry[]) {
+  try {
+    game.load(entries[0]?.move.before ?? position)
+    for (const { move } of entries) game.move(move)
+    if (game.fen() === position) return
+  } catch {
+    // Older saves can contain an incomplete history. The saved position takes precedence.
+  }
+  game.load(position)
+}
+
+function browseTo(ply: number) {
+  browsingPly.value = ply === moves.value.length ? null : ply
+  cancelHint()
+  syncMoveInput()
+  void board?.setPosition(shownFen.value)
+  redrawActiveCct()
+}
+
+function saveDisplay() {
+  if (!display.value.history && browsingPly.value !== null)
+    browseTo(moves.value.length)
+  persistState()
+}
+
+function toggleAllCandidates() {
+  showCandidates.value = !showCandidates.value
+  redrawActiveCct()
+}
+
+function cancelHint() {
+  ++hintRun
+  hint.value = null
+  hintError.value = ''
+  hintEngine.stop()
+  hintBusy.value = false
+}
+
+async function requestHint() {
+  if (hintBusy.value || browsingPly.value !== null || isFinished()) return
+  if (hint.value) {
+    cancelHint()
+    redrawActiveCct()
+    return
+  }
+  const run = ++hintRun
+  hintBusy.value = true
+  hintError.value = ''
+  const position = game.fen()
+  try {
+    const best = await hintEngine.getBestMove(position, null)
+    if (run !== hintRun || game.fen() !== position) return
+    hint.value = {
+      from: best.slice(0, 2) as Square,
+      to: best.slice(2, 4) as Square,
+    }
+    redrawActiveCct()
+  } catch {
+    if (run === hintRun)
+      hintError.value = 'Stockfish could not calculate a hint.'
+  } finally {
+    if (run === hintRun) hintBusy.value = false
+  }
+}
+
+async function copyFen() {
+  try {
+    await navigator.clipboard.writeText(shownFen.value)
+    clipboardStatus.value = 'FEN copied'
+  } catch {
+    clipboardStatus.value = 'Could not copy FEN'
+  }
+}
+
+function switchSides() {
+  if (isFinished() || isEngineThinking.value) return
+  humanColor.value = humanColor.value === 'w' ? 'b' : 'w'
+  undoStack.value = []
+  if (orientation.value !== humanColor.value) flipBoard()
+  persistState()
+  syncMoveInput()
+  void requestEngineMove()
+}
+
 function clearCctMarkers() {
-  board?.removeMarkers()
+  for (const type of cctCategories) board?.removeMarkers(markerTypes[type])
   board?.removeArrows()
 }
 
-function movesForCct(type: CctType) {
+function movesForCct(type: CctoTag) {
   return movesForCctOnPosition(game, type)
 }
 
 function redrawActiveCct() {
   if (!board) return
   clearCctMarkers()
-  for (const candidateType of activeCct.value) {
+  board.removeMarkers(lastMoveMarker)
+  board.removeMarkers(lastDestinationMarker)
+  const last = shownMoves.value.at(-1)?.move
+  if (last) {
+    board.addMarker(lastMoveMarker, last.from)
+    board.addMarker(lastDestinationMarker, last.to)
+  }
+  if (browsingPly.value !== null || isFinished()) return
+  if (hint.value) board.addArrow(hintArrow, hint.value.from, hint.value.to)
+  if (!showCandidates.value) return
+  for (const candidateType of cctCategories) {
     for (const move of movesForCct(candidateType)) {
       if (markerStyle.value === 'circles') {
         board.addMarker(markerTypes[candidateType], move.to)
@@ -313,19 +482,8 @@ function redrawActiveCct() {
   }
 }
 
-function showCct(type: CctType) {
-  const nextActive = new Set(activeCct.value)
-  if (nextActive.has(type)) {
-    nextActive.delete(type)
-  } else {
-    nextActive.add(type)
-  }
-  activeCct.value = nextActive
-  redrawActiveCct()
-}
-
 function clearCct() {
-  activeCct.value = new Set()
+  showCandidates.value = false
   clearCctMarkers()
 }
 
@@ -358,7 +516,7 @@ function triggerHapticFeedback() {
 }
 
 function exportPgn() {
-  const exportGame = new Chess()
+  const exportGame = new Chess(moves.value[0]?.move.before ?? game.fen())
   for (const entry of moves.value) {
     exportGame.move({
       from: entry.move.from,
@@ -372,7 +530,7 @@ function exportPgn() {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'ccto-chess-game.pgn'
+  link.download = 'chessbar-web-game.pgn'
   link.click()
   URL.revokeObjectURL(url)
 }
@@ -414,6 +572,7 @@ async function requestGameReview() {
         elo.value,
         250,
       )
+      if (reviewToken.value !== reviewRun) return
       const after = await engine.analyzePosition(
         entry.move.after,
         elo.value,
@@ -445,33 +604,6 @@ async function requestGameReview() {
   }
 }
 
-function cctButtonClass(type: CctoTag) {
-  const active = activeCct.value.has(type)
-  if (type === 'checks') {
-    return active
-      ? 'border-red-400 bg-red-500 text-white'
-      : 'border-red-500/70 text-red-300 hover:bg-red-950/40'
-  }
-  if (type === 'captures') {
-    return active
-      ? 'border-orange-300 bg-orange-500 text-white'
-      : 'border-orange-500/70 text-orange-300 hover:bg-orange-950/40'
-  }
-  if (type === 'threats') {
-    return active
-      ? 'border-yellow-200 bg-yellow-400 text-slate-950'
-      : 'border-yellow-400/70 text-yellow-200 hover:bg-yellow-950/40'
-  }
-  if (type === 'optimizations') {
-    return active
-      ? 'border-green-300 bg-green-500 text-white'
-      : 'border-green-500/70 text-green-300 hover:bg-green-950/40'
-  }
-  return active
-    ? 'border-white bg-white text-slate-950'
-    : 'border-slate-300/70 text-slate-100 hover:bg-slate-700'
-}
-
 function isFinished() {
   return resigned.value || game.isGameOver()
 }
@@ -479,11 +611,9 @@ function isFinished() {
 function updatePosition(preserveMoves = false, moveTag?: CctoTag) {
   fen.value = game.fen()
   if (!preserveMoves) {
-    const history = game.history({ verbose: true })
-    moves.value = history.map((move, index) => ({
-      move,
-      ccto: index === history.length - 1 ? moveTag : moves.value[index]?.ccto,
-    }))
+    const move = game.history({ verbose: true }).at(-1)
+    if (move) moves.value = [...moves.value, { move, ccto: moveTag }]
+    cancelHint()
   }
   gameOver.value = isFinished()
   gameResult.value = resigned.value
@@ -505,12 +635,24 @@ function updatePosition(preserveMoves = false, moveTag?: CctoTag) {
       ? `${game.turn() === 'w' ? 'White' : 'Black'} is in check`
       : `${game.turn() === 'w' ? 'White' : 'Black'} to move`
   persistState()
-  if (activeCct.value.size > 0) redrawActiveCct()
+  redrawActiveCct()
+}
+
+function clearMoveSelection(chessboard: Chessboard) {
+  legalTargets.clear()
+  hoveredTarget = undefined
+  chessboard.removeMarkers(selectionMarker)
+  chessboard.removeMarkers(hoverMarker)
+  chessboard.removeLegalMovesMarkers()
 }
 
 function syncMoveInput() {
-  board?.disableMoveInput()
+  if (board) {
+    clearMoveSelection(board)
+    board.disableMoveInput()
+  }
   if (
+    browsingPly.value === null &&
     !isFinished() &&
     game.turn() === humanColor.value &&
     !isEngineThinking.value
@@ -541,10 +683,19 @@ function handleMoveInput(event: {
   legalMove?: boolean
   chessboard: Chessboard
 }) {
-  if (event.type === INPUT_EVENT_TYPE.movingOverSquare) return
-  if (event.type !== INPUT_EVENT_TYPE.moveInputFinished) {
-    event.chessboard.removeLegalMovesMarkers()
+  if (event.type === INPUT_EVENT_TYPE.movingOverSquare) {
+    const target =
+      event.squareTo && legalTargets.has(event.squareTo)
+        ? event.squareTo
+        : undefined
+    if (target !== hoveredTarget) {
+      event.chessboard.removeMarkers(hoverMarker)
+      if (target) event.chessboard.addMarker(hoverMarker, target)
+      hoveredTarget = target
+    }
+    return
   }
+  clearMoveSelection(event.chessboard)
 
   if (event.type === INPUT_EVENT_TYPE.moveInputStarted) {
     if (game.turn() !== humanColor.value || isEngineThinking.value) return false
@@ -552,8 +703,11 @@ function handleMoveInput(event: {
       square: event.squareFrom as Square,
       verbose: true,
     })
+    if (legalMoves.length === 0 || !event.squareFrom) return false
+    legalTargets = new Set(legalMoves.map(({ to }) => to))
+    event.chessboard.addMarker(selectionMarker, event.squareFrom)
     event.chessboard.addLegalMovesMarkers(legalMoves)
-    return legalMoves.length > 0
+    return true
   }
 
   if (event.type !== INPUT_EVENT_TYPE.validateMoveInput) return
@@ -605,6 +759,7 @@ async function requestEngineMove() {
     return
   }
 
+  const run = ++engineRun
   isEngineThinking.value = true
   engineState.value = 'thinking'
   engineError.value = ''
@@ -626,6 +781,7 @@ async function requestEngineMove() {
       elo.value,
       500,
       (score) => {
+        if (run !== engineRun) return
         const perspective = sideToMove === 'w' ? 1 : -1
         evaluation.value =
           score.centipawns !== undefined
@@ -633,29 +789,36 @@ async function requestEngineMove() {
             : { mate: (score.mate ?? 0) * perspective }
       },
     )
-    if (game.turn() === humanColor.value) return
+    if (run !== engineRun) return
 
     const from = bestMove.slice(0, 2) as Square
     const to = bestMove.slice(2, 4) as Square
     const promotion = bestMove.slice(4, 5) || undefined
     game.move({ from, to, promotion })
     updatePosition()
-    await board?.setPosition(game.fen(), true)
+    if (browsingPly.value === null) await board?.setPosition(game.fen(), true)
+    if (run !== engineRun) return
     engineState.value = 'idle'
   } catch (error) {
+    if (run !== engineRun) return
     engineState.value = 'error'
     engineError.value = error instanceof Error ? error.message : 'Engine error'
     status.value = 'Engine unavailable'
   } finally {
-    if (engineState.value === 'thinking') engineState.value = 'idle'
-    isEngineThinking.value = false
-    syncMoveInput()
+    if (run === engineRun) {
+      if (engineState.value === 'thinking') engineState.value = 'idle'
+      isEngineThinking.value = false
+      syncMoveInput()
+    }
   }
 }
 
 function resetGame() {
   resetReview()
+  ++engineRun
   engine.stop()
+  cancelHint()
+  browsingPly.value = null
   isEngineThinking.value = false
   engineState.value = 'idle'
   engineError.value = ''
@@ -663,10 +826,11 @@ function resetGame() {
   resigned.value = false
   undoStack.value = []
   game.reset()
-  activeCct.value = new Set()
+  moves.value = []
+  showCandidates.value = false
   clearCctMarkers()
   orientation.value = humanColor.value
-  updatePosition()
+  updatePosition(true)
   void board?.setOrientation(
     humanColor.value === 'w' ? COLOR.white : COLOR.black,
     true,
@@ -677,7 +841,7 @@ function resetGame() {
 }
 
 function requestNewGame() {
-  if (isFinished()) {
+  if (isFinished() || moves.value.length === 0) {
     resetGame()
     return
   }
@@ -701,7 +865,8 @@ function resignGame() {
 
   resigned.value = true
   clearCct()
-  updatePosition()
+  cancelHint()
+  updatePosition(true)
   syncMoveInput()
 }
 
@@ -718,7 +883,10 @@ function undoGame() {
   if (isEngineThinking.value || undoStack.value.length === 0) return
 
   resetReview()
+  ++engineRun
   engine.stop()
+  cancelHint()
+  browsingPly.value = null
   isEngineThinking.value = false
   engineState.value = 'idle'
   engineError.value = ''
@@ -728,10 +896,10 @@ function undoGame() {
   const snapshot = undoStack.value.pop()
   if (!snapshot) return
 
-  game.load(snapshot.fen)
+  loadHistory(snapshot.fen, snapshot.moves)
   moves.value = snapshot.moves
   orientation.value = snapshot.orientation
-  activeCct.value = new Set()
+  showCandidates.value = false
   clearCctMarkers()
   updatePosition(true)
   void board?.setOrientation(
@@ -750,20 +918,16 @@ function createBoard() {
   if (!boardElement.value) return
 
   board = new Chessboard(boardElement.value, {
-    position: game.fen(),
+    position: shownFen.value,
     orientation: orientation.value === 'w' ? COLOR.white : COLOR.black,
     assetsUrl: '',
     assetsCache: false,
     style: {
       cssClass: boardTheme.value,
       borderType: BORDER_TYPE.none,
+      showCoordinates: true,
       pieces: {
-        file:
-          pieceSet.value === 'custom'
-            ? customPiecesUrl
-            : pieceSet.value === 'chibi'
-              ? chibiPiecesUrl
-              : standardPiecesUrl,
+        file: pieceSpriteUrl.value,
         tileSize: pieceSet.value === 'standard' ? 40 : 100,
       },
       animationDuration: 0,
@@ -771,24 +935,18 @@ function createBoard() {
     extensions: [
       {
         class: Markers,
-        props: { sprite: markersUrl, autoMarkers: MARKER_TYPE.frame },
+        props: { sprite: markersUrl, autoMarkers: null },
       },
       { class: Arrows, props: { sprite: arrowsUrl } },
       { class: PromotionDialog, props: { language: 'en' } },
     ],
   })
-  updatePosition(true)
   syncMoveInput()
 }
 
 function preloadPieceSprite() {
   const spriteType = pieceSet.value
-  const spriteUrl =
-    spriteType === 'standard'
-      ? standardPiecesUrl
-      : spriteType === 'custom'
-        ? customPiecesUrl
-        : chibiPiecesUrl
+  const spriteUrl = pieceSpriteUrl.value
   if (!pieceSpritePreloads[spriteType]) {
     pieceSpritePreloads[spriteType] = fetch(spriteUrl, { cache: 'force-cache' })
       .then(async (response) => {
@@ -827,6 +985,7 @@ async function recreateBoard() {
 
 onMounted(() => {
   restoreSavedState()
+  updatePosition(true)
   void recreateBoard().then(() => {
     if (!isFinished() && game.turn() !== humanColor.value) {
       void requestEngineMove()
@@ -836,436 +995,564 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   resetReview()
+  ++engineRun
   engine.stop()
+  cancelHint()
+  browsingPly.value = null
   board?.destroy()
   board = null
 })
 </script>
 
 <template>
-  <main class="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-8">
-    <section class="mx-auto flex max-w-6xl flex-col gap-6">
-      <div class="grid items-start gap-6">
-        <div class="rounded-3xl bg-slate-800 p-3 shadow-2xl sm:p-5">
-          <div
-            class="mb-3 flex items-center justify-between gap-3"
-            data-testid="top-actions"
-          >
-            <div class="flex items-center gap-2">
-              <button
-                class="min-h-11 rounded-xl bg-sky-500 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
-                type="button"
-                @click="requestNewGame"
-              >
-                New
-              </button>
-              <button
-                class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                type="button"
-                :disabled="isEngineThinking || undoStack.length === 0"
-                @click="undoGame"
-              >
-                Undo
-              </button>
-              <button
-                v-if="!gameOver"
-                class="min-h-11 rounded-xl border border-red-900 px-3 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/60 disabled:cursor-not-allowed disabled:opacity-40"
-                type="button"
-                :disabled="isEngineThinking"
-                @click="requestResign"
-              >
-                Resign
-              </button>
-            </div>
-            <button
-              class="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold transition hover:bg-slate-700"
-              type="button"
-              aria-label="Open settings"
-              :aria-expanded="menuOpen"
-              @click="menuOpen = true"
-            >
-              <svg
-                aria-hidden="true"
-                class="size-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.8"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M10.3 2.8h3.4l.6 2.1a7.8 7.8 0 0 1 1.7 1l2.1-.6 1.7 3-1.6 1.5a8 8 0 0 1 0 2.1l1.6 1.5-1.7 3-2.1-.6a7.8 7.8 0 0 1-1.7 1l-.6 2.1h-3.4l-.6-2.1a7.8 7.8 0 0 1-1.7-1l-2.1.6-1.7-3 1.6-1.5a8 8 0 0 1 0-2.1L4.2 8.3l1.7-3 2.1.6a7.8 7.8 0 0 1 1.7-1l.6-2.1Z"
-                />
-                <circle cx="12" cy="10.9" r="2.7" />
-              </svg>
-            </button>
+  <main class="app-shell">
+    <article
+      class="game-layout"
+      :class="{
+        'has-history': display.history,
+        'has-evaluation': display.evaluation,
+        'has-captures': display.captures,
+        'has-candidates': showCandidates && browsingPly === null && !gameOver,
+      }"
+    >
+      <div class="board-column">
+        <header class="game-header">
+          <div class="game-brand">
+            <img :src="iconUrl" alt="" width="34" height="34" />
+            <h1>ChessBar Web</h1>
           </div>
-          <div
-            class="mb-3 flex items-center gap-3 text-xs font-semibold text-slate-300"
-            data-testid="evaluation-bar"
-            role="progressbar"
-            aria-label="Position evaluation"
-            :aria-valuenow="evaluationPercent"
-            aria-valuemin="0"
-            aria-valuemax="100"
+          <span class="engine-level">Stockfish · {{ elo }}</span>
+        </header>
+
+        <div class="game-status" aria-live="polite">
+          <span v-if="gameOver" data-testid="game-result">{{
+            gameResult
+          }}</span>
+          <span v-else-if="browsingPly !== null"
+            >{{ shownPly ? 'Ply ' + shownPly : 'Starting position' }} ·
+            History</span
           >
+          <span v-else>{{ status }}</span>
+          <button
+            v-if="browsingPly !== null"
+            class="inline-action"
+            type="button"
+            @click="browseTo(moves.length)"
+          >
+            Back to game
+          </button>
+        </div>
+        <div v-if="engineError" class="engine-error" role="alert">
+          <p>{{ engineError }}</p>
+          <button
+            class="inline-action"
+            type="button"
+            @click="requestEngineMove"
+          >
+            Try again
+          </button>
+        </div>
+
+        <div
+          v-if="display.evaluation"
+          class="evaluation"
+          data-testid="evaluation-bar"
+          role="progressbar"
+          aria-label="Position evaluation"
+          :aria-valuenow="evaluationPercent"
+          :aria-valuetext="evaluationLabel"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <div class="evaluation-track" data-testid="evaluation-track">
             <div
-              class="h-2 flex-1 overflow-hidden rounded-full bg-black"
-              data-testid="evaluation-track"
-            >
-              <div
-                class="h-full rounded-full bg-white transition-[width] duration-300"
-                data-testid="evaluation-fill"
-                :style="{ width: `${evaluationPercent}%` }"
-              />
-            </div>
-            <span class="w-10 text-right text-slate-200">{{
-              evaluationLabel
-            }}</span>
+              class="evaluation-fill"
+              data-testid="evaluation-fill"
+              :style="{ width: evaluationPercent + '%' }"
+            />
           </div>
+          <span>{{ evaluationLabel }}</span>
+        </div>
+
+        <div class="board-frame">
           <div
-            class="lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-stretch lg:gap-4"
-            data-testid="desktop-game-layout"
+            ref="boardElement"
+            :class="{ 'opacity-0': !boardReady }"
+            class="chessboard"
+            data-testid="chessboard"
+            :data-orientation="orientation"
+            :aria-busy="!boardReady"
+          />
+        </div>
+
+        <div
+          v-if="display.captures"
+          class="capture-tray"
+          data-testid="captured-pieces"
+        >
+          <div
+            v-for="group in capturedGroups"
+            :key="group.color"
+            class="capture-group"
+            :aria-label="
+              group.color === 'w' ? 'Captured by White' : 'Captured by Black'
+            "
           >
-            <div class="min-w-0">
-              <div
-                ref="boardElement"
-                :class="{ 'opacity-0': !boardReady }"
-                class="chessboard w-full"
-                data-testid="chessboard"
-                :aria-busy="!boardReady"
-              />
-              <div
-                class="mt-3 grid grid-cols-4 gap-2"
-                data-testid="ccto-toolbar"
-              >
-                <button
-                  v-for="(option, type) in cctOptions"
-                  :key="type"
-                  class="min-h-11 rounded-xl border px-1 py-2 text-xs font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-40"
-                  :class="cctButtonClass(type)"
-                  type="button"
-                  :aria-label="`${option.label} candidates`"
-                  :aria-pressed="activeCct.has(type)"
-                  :disabled="gameOver"
-                  @click="showCct(type)"
-                >
-                  {{ option.shortLabel }}
-                </button>
-              </div>
-            </div>
-            <section
-              class="mt-4 border-t border-slate-700/80 pt-4 lg:mt-0 lg:min-h-full lg:self-stretch lg:rounded-2xl lg:bg-slate-900/30 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-4 lg:pr-3 lg:pb-4"
-              data-testid="game-info"
-              aria-label="Game information"
+            <span class="capture-side">{{
+              group.color === 'w' ? 'White' : 'Black'
+            }}</span>
+            <span v-if="!group.pieces.length" aria-hidden="true">–</span>
+            <svg
+              v-for="(piece, index) in group.pieces"
+              :key="index"
+              aria-hidden="true"
+              :viewBox="pieceSet === 'standard' ? '0 0 40 40' : '0 0 100 100'"
             >
-              <div class="flex items-center justify-between gap-3 lg:block">
-                <p class="text-sm font-semibold text-slate-200">{{ status }}</p>
-                <span
-                  v-if="gameOver"
-                  class="rounded-full bg-emerald-400/15 px-2 py-1 text-xs font-semibold text-emerald-300"
-                  data-testid="game-result"
-                  role="status"
-                >
-                  {{ gameResult }}
-                </span>
-              </div>
-              <div
-                v-if="gameOver"
-                class="mt-4 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-3"
-                data-testid="post-game-review"
-              >
-                <button
-                  v-if="reviewState === 'idle'"
-                  class="min-h-11 w-full rounded-xl bg-sky-400 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-300"
-                  type="button"
-                  @click="requestGameReview"
-                >
-                  Review game
-                </button>
-                <p
-                  v-else-if="reviewState === 'analyzing'"
-                  class="text-sm text-sky-100"
-                  role="status"
-                >
-                  Analyzing player moves
-                  {{ reviewProgress }}/{{ playerMoveCount }}…
-                </p>
-                <p
-                  v-else-if="reviewState === 'error'"
-                  class="text-sm text-red-200"
-                  role="alert"
-                >
-                  {{ reviewError }}
-                </p>
-                <div v-else-if="gameReview" class="grid gap-3 text-sm">
-                  <div class="grid grid-cols-2 gap-2">
-                    <div class="rounded-xl bg-slate-900/70 p-2">
-                      <span class="block text-xs text-slate-400"
-                        >Estimated Elo</span
-                      >
-                      <strong class="text-lg text-sky-200">{{
-                        gameReview.estimatedElo
-                      }}</strong>
-                    </div>
-                    <div class="rounded-xl bg-slate-900/70 p-2">
-                      <span class="block text-xs text-slate-400">Style</span>
-                      <strong class="text-lg text-sky-200">{{
-                        gameReview.style
-                      }}</strong>
-                    </div>
-                  </div>
-                  <p class="text-slate-300">
-                    Average loss: {{ gameReview.averageCentipawnLoss }} cp
-                  </p>
-                  <p class="text-slate-300">
-                    Inaccuracies: {{ gameReview.inaccuracies }} · Mistakes:
-                    {{ gameReview.mistakes }} · Blunders:
-                    {{ gameReview.blunders }}
-                  </p>
-                  <ol
-                    v-if="gameReview.moves.length > 0"
-                    class="max-h-32 space-y-1 overflow-auto border-t border-sky-900/60 pt-2 text-slate-300"
-                  >
-                    <li
-                      v-for="(reviewMove, index) in gameReview.moves"
-                      :key="`${reviewMove.actualMove}-${index}`"
-                    >
-                      {{ reviewMove.san }}:
-                      <span class="font-semibold">{{ reviewMove.tag }}</span>
-                    </li>
-                  </ol>
-                  <p v-else class="text-slate-400">
-                    No player moves to analyze.
-                  </p>
-                </div>
-              </div>
-              <ol
-                class="mt-3 max-h-40 space-y-1 overflow-auto text-sm text-slate-300 lg:max-h-none lg:overflow-visible"
-                data-testid="move-list"
-              >
-                <li v-if="moves.length === 0" class="text-slate-500">
-                  No moves yet
-                </li>
-                <li
-                  v-for="(move, index) in moves"
-                  :key="`${move.move.from}-${move.move.to}-${index}`"
-                >
-                  <span class="mr-2 text-slate-500"
-                    >{{ Math.floor(index / 2) + 1
-                    }}{{ index % 2 ? '...' : '.' }}</span
-                  >
-                  <span>{{ move.move.san }}</span>
-                  <span
-                    v-if="move.ccto"
-                    class="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950"
-                    :class="
-                      move.ccto === 'checks'
-                        ? 'bg-red-400'
-                        : move.ccto === 'captures'
-                          ? 'bg-orange-400'
-                          : move.ccto === 'threats'
-                            ? 'bg-yellow-300'
-                            : 'bg-green-400'
-                    "
-                    data-testid="move-ccto-tag"
-                    :title="cctOptions[move.ccto].label"
-                  >
-                    {{ cctOptions[move.ccto].label }}
-                  </span>
-                </li>
-              </ol>
-            </section>
+              <use
+                :href="
+                  pieceSpriteUrl +
+                  '#' +
+                  (group.color === 'w' ? 'b' : 'w') +
+                  piece
+                "
+              />
+            </svg>
+            <strong v-if="group.advantage > 0">+{{ group.advantage }}</strong>
           </div>
         </div>
 
+        <ul
+          v-if="showCandidates && browsingPly === null && !gameOver"
+          class="candidate-legend"
+          aria-label="CCTO categories"
+          data-testid="ccto-legend"
+        >
+          <li
+            v-for="(label, type) in cctLabels"
+            :key="type"
+            :data-category="type"
+          >
+            {{ label }}
+          </li>
+        </ul>
+      </div>
+
+      <section
+        v-if="display.history"
+        class="history"
+        data-testid="game-info"
+        aria-label="Move history"
+      >
+        <h2 class="history-heading">Move history</h2>
         <button
-          v-if="menuOpen"
-          class="fixed inset-0 z-30 bg-black/50"
+          class="icon-button"
+          aria-label="Previous move"
+          title="Previous move"
+          type="button"
+          :disabled="shownPly === 0"
+          @click="browseTo(shownPly - 1)"
+        >
+          <AppIcon name="previous" />
+        </button>
+        <ol ref="notation" class="notation" data-testid="move-list">
+          <li v-if="moves.length === 0" class="empty-notation">No moves yet</li>
+          <li v-for="(entry, index) in moves" :key="index">
+            <button
+              type="button"
+              :aria-current="shownPly === index + 1 ? 'step' : undefined"
+              @click="browseTo(index + 1)"
+            >
+              <span class="move-number"
+                >{{ entry.move.before.split(' ')[5]
+                }}{{ entry.move.color === 'w' ? '.' : '…' }}</span
+              >
+              {{ entry.move.san }}
+              <span
+                v-if="entry.ccto"
+                class="move-category"
+                :data-category="entry.ccto"
+                data-testid="move-ccto-tag"
+                :title="cctLabels[entry.ccto]"
+              >
+                {{ cctLabels[entry.ccto] }}
+              </span>
+            </button>
+          </li>
+        </ol>
+        <button
+          class="icon-button"
+          aria-label="Next move"
+          title="Next move"
+          type="button"
+          :disabled="shownPly === moves.length"
+          @click="browseTo(shownPly + 1)"
+        >
+          <AppIcon name="next" />
+        </button>
+      </section>
+
+      <nav
+        class="game-toolbar"
+        aria-label="Game actions"
+        data-testid="top-actions"
+      >
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Switch sides"
+          title="Switch sides"
+          :disabled="gameOver || isEngineThinking"
+          @click="switchSides"
+        >
+          <AppIcon name="swap" />
+        </button>
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="New game"
+          title="New game"
+          @click="requestNewGame"
+        >
+          <AppIcon name="new" />
+        </button>
+        <button
+          v-if="!gameOver"
+          class="icon-button"
+          type="button"
+          aria-label="Resign"
+          title="Resign"
+          :disabled="isEngineThinking"
+          @click="requestResign"
+        >
+          <AppIcon name="flag" />
+        </button>
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Best move hint"
+          title="Best move hint"
+          :aria-pressed="hint !== null"
+          :aria-busy="hintBusy"
+          :disabled="
+            gameOver ||
+            isEngineThinking ||
+            browsingPly !== null ||
+            hintBusy ||
+            !boardReady
+          "
+          @click="requestHint"
+        >
+          <AppIcon name="hint" />
+        </button>
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="All candidates"
+          title="All candidates"
+          :aria-pressed="showCandidates"
+          :disabled="gameOver || browsingPly !== null || !boardReady"
+          @click="toggleAllCandidates"
+        >
+          <AppIcon name="scan" />
+        </button>
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Undo"
+          title="Undo"
+          :disabled="isEngineThinking || undoStack.length === 0"
+          @click="undoGame"
+        >
+          <AppIcon name="undo" />
+        </button>
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Open settings"
+          title="Settings"
+          :aria-expanded="menuOpen"
+          @click="menuOpen = true"
+        >
+          <AppIcon name="settings" />
+        </button>
+      </nav>
+      <p v-if="hintError" class="engine-error" role="alert">{{ hintError }}</p>
+      <div
+        v-if="gameOver"
+        class="mt-4 rounded-2xl border border-sky-900/70 bg-sky-950/30 p-3"
+        data-testid="post-game-review"
+      >
+        <button
+          v-if="reviewState === 'idle'"
+          class="min-h-11 w-full rounded-xl bg-sky-400 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-300"
+          type="button"
+          @click="requestGameReview"
+        >
+          Review game
+        </button>
+        <p
+          v-else-if="reviewState === 'analyzing'"
+          class="text-sm text-sky-100"
+          role="status"
+        >
+          Analyzing player moves
+          {{ reviewProgress }}/{{ playerMoveCount }}…
+        </p>
+        <p
+          v-else-if="reviewState === 'error'"
+          class="text-sm text-red-200"
+          role="alert"
+        >
+          {{ reviewError }}
+        </p>
+        <div v-else-if="gameReview" class="grid gap-3 text-sm">
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-xl bg-slate-900/70 p-2">
+              <span class="block text-xs text-slate-400">Estimated Elo</span>
+              <strong class="text-lg text-sky-200">{{
+                gameReview.estimatedElo
+              }}</strong>
+            </div>
+            <div class="rounded-xl bg-slate-900/70 p-2">
+              <span class="block text-xs text-slate-400">Style</span>
+              <strong class="text-lg text-sky-200">{{
+                gameReview.style
+              }}</strong>
+            </div>
+          </div>
+          <p class="text-slate-300">
+            Average loss: {{ gameReview.averageCentipawnLoss }} cp
+          </p>
+          <p class="text-slate-300">
+            Inaccuracies: {{ gameReview.inaccuracies }} · Mistakes:
+            {{ gameReview.mistakes }} · Blunders:
+            {{ gameReview.blunders }}
+          </p>
+          <ol
+            v-if="gameReview.moves.length > 0"
+            class="max-h-32 space-y-1 overflow-auto border-t border-sky-900/60 pt-2 text-slate-300"
+          >
+            <li
+              v-for="(reviewMove, index) in gameReview.moves"
+              :key="`${reviewMove.actualMove}-${index}`"
+            >
+              {{ reviewMove.san }}:
+              <span class="font-semibold">{{ reviewMove.tag }}</span>
+            </li>
+          </ol>
+          <p v-else class="text-slate-400">No player moves to analyze.</p>
+        </div>
+      </div>
+    </article>
+
+    <button
+      v-if="menuOpen"
+      class="fixed inset-0 z-30 bg-black/50"
+      type="button"
+      aria-label="Dismiss settings"
+      @click="menuOpen = false"
+    />
+    <aside
+      v-if="menuOpen"
+      class="settings-panel"
+      data-testid="controls-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+      @keydown.esc="menuOpen = false"
+    >
+      <div class="flex items-center justify-between gap-4">
+        <h2 id="settings-title" class="text-xl font-semibold">Settings</h2>
+        <button
+          class="icon-button"
           type="button"
           aria-label="Close menu"
           @click="menuOpen = false"
-        />
-        <aside
-          class="fixed inset-x-0 bottom-0 z-40 max-h-[92vh] overflow-y-auto rounded-b-none rounded-t-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl transition-transform sm:p-5 md:inset-y-0 md:left-auto md:right-0 md:bottom-auto md:h-full md:max-h-screen md:w-80 md:translate-y-0 md:rounded-l-3xl md:rounded-r-none"
-          :class="
-            menuOpen
-              ? 'translate-y-0 md:translate-x-0'
-              : 'pointer-events-none translate-y-full md:translate-x-full'
-          "
-          data-testid="controls-panel"
         >
-          <div class="flex items-start justify-between gap-4">
-            <button
-              class="min-h-11 rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold"
-              type="button"
-              aria-label="Close menu"
-              @click="menuOpen = false"
-            >
-              Close
-            </button>
-          </div>
+          <AppIcon name="close" />
+        </button>
+      </div>
 
-          <div class="mt-5 border-t border-slate-800 pt-4">
-            <button
-              class="min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
-              type="button"
-              @click="flipBoard"
-            >
-              Flip board
-            </button>
-            <button
-              class="mt-3 min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
-              type="button"
-              @click="exportPgn"
-            >
-              Export PGN
-            </button>
-            <label class="grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">Candidate display</span>
-              <select
-                :value="markerStyle"
-                aria-label="Candidate display"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                @change="
-                  setMarkerStyle(
-                    ($event.target as HTMLSelectElement).value as MarkerStyle,
-                  )
-                "
-              >
-                <option value="circles">Small circles</option>
-                <option value="arrows">Move arrows</option>
-              </select>
-            </label>
-            <label class="mt-4 grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">Board theme</span>
-              <select
-                :value="boardTheme"
-                aria-label="Board theme"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                @change="
-                  setBoardTheme(
-                    ($event.target as HTMLSelectElement).value as BoardTheme,
-                  )
-                "
-              >
-                <option value="default">Default</option>
-                <option value="green">Green</option>
-                <option value="blue">Blue</option>
-                <option value="chess-club">Chess club</option>
-              </select>
-            </label>
-            <label class="mt-4 grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">Piece set</span>
-              <select
-                :value="pieceSet"
-                aria-label="Piece set"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                @change="
-                  setPieceSet(
-                    ($event.target as HTMLSelectElement).value as PieceSet,
-                  )
-                "
-              >
-                <option value="standard">Standard</option>
-                <option value="custom">CCTO custom pieces</option>
-                <option value="chibi">Chibi family pieces</option>
-              </select>
-            </label>
-            <label
-              class="mt-4 flex min-h-12 items-center gap-3 text-sm text-slate-300"
-            >
-              <input
-                v-model="hapticsEnabled"
-                class="size-4 accent-sky-400"
-                type="checkbox"
-                @change="persistState"
-              />
-              <span class="font-semibold">Haptic feedback</span>
-            </label>
-          </div>
-
-          <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">
-            <label class="grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">Play as</span>
-              <select
-                v-model="humanColor"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                :disabled="isEngineThinking"
-                @change="resetGame"
-              >
-                <option value="w">White</option>
-                <option value="b">Black</option>
-              </select>
-            </label>
-            <label class="grid gap-2 text-sm text-slate-300">
-              <span class="font-semibold">Engine Elo: {{ elo }}</span>
-              <select
-                v-model.number="elo"
-                class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
-                :disabled="isEngineThinking"
-                @change="persistState"
-              >
-                <option :value="1200">1200</option>
-                <option :value="1400">1400</option>
-                <option :value="1600">1600</option>
-                <option :value="1800">1800</option>
-                <option :value="2000">2000</option>
-                <option :value="2200">2200+</option>
-              </select>
-            </label>
-          </div>
-
-          <p
-            v-if="engineError"
-            class="mt-4 rounded-xl border border-red-900 bg-red-950/50 p-3 text-sm text-red-200"
+      <div class="mt-5 border-t border-slate-800 pt-4">
+        <button
+          class="min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
+          type="button"
+          @click="flipBoard"
+        >
+          Flip board
+        </button>
+        <button
+          class="mt-3 min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold transition hover:bg-slate-800"
+          type="button"
+          @click="exportPgn"
+        >
+          Export PGN
+        </button>
+        <button
+          class="mt-3 min-h-12 w-full rounded-xl border border-slate-700 px-4 py-3 text-left font-semibold"
+          type="button"
+          @click="copyFen"
+        >
+          Copy FEN
+        </button>
+        <p v-if="clipboardStatus" role="status" class="mt-2 text-sm">
+          {{ clipboardStatus }}
+        </p>
+        <fieldset class="mt-5 grid gap-2 text-sm">
+          <legend class="mb-2 font-semibold">Display</legend>
+          <label
+            v-for="(label, key) in displayOptions"
+            :key="key"
+            class="display-option"
           >
-            {{ engineError }}
-          </p>
-        </aside>
-        <div
-          v-if="pendingAction"
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          data-testid="confirmation-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirmation-title"
+            <input
+              v-model="display[key]"
+              type="checkbox"
+              @change="saveDisplay"
+            />
+            {{ label }}
+          </label>
+        </fieldset>
+        <label class="mt-4 grid gap-2 text-sm text-slate-300">
+          <span class="font-semibold">Candidate display</span>
+          <select
+            :value="markerStyle"
+            aria-label="Candidate display"
+            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            @change="
+              setMarkerStyle(
+                ($event.target as HTMLSelectElement).value as MarkerStyle,
+              )
+            "
+          >
+            <option value="circles">Small circles</option>
+            <option value="arrows">Move arrows</option>
+          </select>
+        </label>
+        <label class="mt-4 grid gap-2 text-sm text-slate-300">
+          <span class="font-semibold">Board theme</span>
+          <select
+            :value="boardTheme"
+            aria-label="Board theme"
+            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            @change="
+              setBoardTheme(
+                ($event.target as HTMLSelectElement).value as BoardTheme,
+              )
+            "
+          >
+            <option value="default">Default</option>
+            <option value="green">Green</option>
+            <option value="blue">Blue</option>
+            <option value="chess-club">Chess club</option>
+          </select>
+        </label>
+        <label class="mt-4 grid gap-2 text-sm text-slate-300">
+          <span class="font-semibold">Piece set</span>
+          <select
+            :value="pieceSet"
+            aria-label="Piece set"
+            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            @change="
+              setPieceSet(
+                ($event.target as HTMLSelectElement).value as PieceSet,
+              )
+            "
+          >
+            <option value="standard">Cburnett</option>
+            <option value="custom">GrayCrawford</option>
+            <option value="chibi">Family</option>
+          </select>
+        </label>
+        <label
+          class="mt-4 flex min-h-12 items-center gap-3 text-sm text-slate-300"
         >
-          <div class="w-full max-w-sm rounded-3xl bg-slate-900 p-5 shadow-2xl">
-            <h2 id="confirmation-title" class="text-xl font-semibold">
-              {{
-                pendingAction === 'new'
-                  ? 'Start a new game?'
-                  : 'Resign the game?'
-              }}
-            </h2>
-            <p class="mt-2 text-sm text-slate-300">
-              {{
-                pendingAction === 'new'
-                  ? 'The current game and its moves will be replaced.'
-                  : 'The engine will win by resignation.'
-              }}
-            </p>
-            <div class="mt-5 grid grid-cols-2 gap-3">
-              <button
-                class="min-h-12 rounded-xl border border-slate-700 px-4 py-3 font-semibold transition hover:bg-slate-800"
-                type="button"
-                @click="pendingAction = null"
-              >
-                Cancel
-              </button>
-              <button
-                class="min-h-12 rounded-xl bg-sky-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-sky-400"
-                type="button"
-                @click="confirmPendingAction"
-              >
-                Confirm
-              </button>
-            </div>
-          </div>
+          <input
+            v-model="hapticsEnabled"
+            class="size-4 accent-sky-400"
+            type="checkbox"
+            @change="persistState"
+          />
+          <span class="font-semibold">Haptic feedback</span>
+        </label>
+      </div>
+
+      <div class="mt-6 grid gap-3 border-t border-slate-800 pt-5">
+        <label class="grid gap-2 text-sm text-slate-300">
+          <span class="font-semibold">Play as</span>
+          <select
+            v-model="humanColor"
+            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            :disabled="isEngineThinking"
+            @change="resetGame"
+          >
+            <option value="w">White</option>
+            <option value="b">Black</option>
+          </select>
+        </label>
+        <label class="grid gap-2 text-sm text-slate-300">
+          <span class="font-semibold">Engine Elo: {{ elo }}</span>
+          <select
+            v-model.number="elo"
+            class="min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-100"
+            :disabled="isEngineThinking"
+            @change="persistState"
+          >
+            <option :value="1200">1200</option>
+            <option :value="1400">1400</option>
+            <option :value="1600">1600</option>
+            <option :value="1800">1800</option>
+            <option :value="2000">2000</option>
+            <option :value="2200">2200+</option>
+          </select>
+        </label>
+      </div>
+
+      <p
+        v-if="engineError"
+        class="mt-4 rounded-xl border border-red-900 bg-red-950/50 p-3 text-sm text-red-200"
+      >
+        {{ engineError }}
+      </p>
+    </aside>
+    <div
+      v-if="pendingAction"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      data-testid="confirmation-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirmation-title"
+    >
+      <div class="w-full max-w-sm rounded-3xl bg-slate-900 p-5 shadow-2xl">
+        <h2 id="confirmation-title" class="text-xl font-semibold">
+          {{
+            pendingAction === 'new' ? 'Start a new game?' : 'Resign the game?'
+          }}
+        </h2>
+        <p class="mt-2 text-sm text-slate-300">
+          {{
+            pendingAction === 'new'
+              ? 'The current game and its moves will be replaced.'
+              : 'The engine will win by resignation.'
+          }}
+        </p>
+        <div class="mt-5 grid grid-cols-2 gap-3">
+          <button
+            class="min-h-12 rounded-xl border border-slate-700 px-4 py-3 font-semibold transition hover:bg-slate-800"
+            type="button"
+            @click="pendingAction = null"
+          >
+            Cancel
+          </button>
+          <button
+            class="min-h-12 rounded-xl bg-sky-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-sky-400"
+            type="button"
+            @click="confirmPendingAction"
+          >
+            Confirm
+          </button>
         </div>
       </div>
-    </section>
+    </div>
   </main>
 </template>
